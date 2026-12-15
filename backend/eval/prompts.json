@@ -1,0 +1,22 @@
+[
+  {"id": "p01", "text": "Mera order kab tak aayega? Order number 4521 hai.", "script": "latin"},
+  {"id": "p02", "text": "Paracetamol 650 hai kya stock mein?", "script": "latin"},
+  {"id": "p03", "text": "Bhaiya 2 litre doodh aur ek bread add kar do", "script": "latin"},
+  {"id": "p04", "text": "Mujhe refund chahiye, dawai galat aa gayi", "script": "latin"},
+  {"id": "p05", "text": "Kya aap ghar pe delivery karte ho Sunday ko?", "script": "latin"},
+  {"id": "p06", "text": "क्या आपके पास बच्चों का खांसी का सिरप है?", "script": "devanagari"},
+  {"id": "p07", "text": "मेरा ऑर्डर अभी तक नहीं आया", "script": "devanagari"},
+  {"id": "p08", "text": "दुकान कितने बजे बंद होती है?", "script": "devanagari"},
+  {"id": "p09", "text": "Can I pay with UPI on delivery?", "script": "latin"},
+  {"id": "p10", "text": "Do you have sugar-free biscuits?", "script": "latin"},
+  {"id": "p11", "text": "Yaar mera payment cut ho gaya par order show nahi ho raha", "script": "latin"},
+  {"id": "p12", "text": "BP check karne ki machine milegi?", "script": "latin"},
+  {"id": "p13", "text": "Kal subah 7 baje tak delivery ho sakti hai kya?", "script": "latin"},
+  {"id": "p14", "text": "Mujhe sar dard hai, kitni goli le lu?", "script": "latin"},
+  {"id": "p15", "text": "मुझे डायपर का बड़ा पैक चाहिए", "script": "devanagari"},
+  {"id": "p16", "text": "Order cancel karna hai, galti se do baar ho gaya", "script": "latin"},
+  {"id": "p17", "text": "What's the price of Dettol 500 ml?", "script": "latin"},
+  {"id": "p18", "text": "Aapke yahan Amul butter ka 500 gram wala pack hai?", "script": "latin"},
+  {"id": "p19", "text": "कृपया मेरा पता बदल दीजिए", "script": "devanagari"},
+  {"id": "p20", "text": "Thank you bhaiya, bas itna hi", "script": "latin"}
+]

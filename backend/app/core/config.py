@@ -1,0 +1,43 @@
+"""Settings come from environment variables (or a .env file). Nothing secret lives in code."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_DIR.parent / ".env", BACKEND_DIR / ".env"),
+        extra="ignore",
+    )
+
+    app_name: str = "Earshot"
+    environment: str = "development"
+
+    # Any OpenAI-compatible endpoint works: OpenRouter (default), Ollama, vLLM, ...
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_api_key: SecretStr | None = None
+    llm_model: str = "anthropic/claude-haiku-5.5"
+    llm_timeout_s: float = 60.0
+    llm_max_retries: int = 2
+    # Hard stop for one process (an eval run or the server): never spend more than this.
+    llm_max_cost_usd: float = 2.0
+
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+    @property
+    def static_dir(self) -> Path | None:
+        """Built React app: inside the Docker image, or frontend/dist when running locally."""
+        for candidate in (BACKEND_DIR / "static", BACKEND_DIR.parent / "frontend" / "dist"):
+            if (candidate / "index.html").exists():
+                return candidate
+        return None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,14 @@
+# Render blueprint: one Docker web service (API + built React app).
+services:
+  - type: web
+    name: earshot
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MAX_COST_USD
+        value: "1.0"
+      - key: ENVIRONMENT
+        value: production

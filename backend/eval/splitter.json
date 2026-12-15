@@ -1,0 +1,209 @@
+{
+ "cases": 16,
+ "all_chunkings_correct": 14,
+ "score": 0.875,
+ "rows": [
+  {
+   "text": "Haan ji. Aapka order aa gaya hai.",
+   "expected": [
+    "Haan ji.",
+    "Aapka order aa gaya hai."
+   ],
+   "got": [
+    "Haan ji.",
+    "Aapka order aa gaya hai."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "आपका ऑर्डर कन्फर्म हो गया है। धन्यवाद!",
+   "expected": [
+    "आपका ऑर्डर कन्फर्म हो गया है।",
+    "धन्यवाद!"
+   ],
+   "got": [
+    "आपका ऑर्डर कन्फर्म हो गया है।",
+    "धन्यवाद!"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Delivery 2.5 km door hai. Theek hai?",
+   "expected": [
+    "Delivery 2.5 km door hai.",
+    "Theek hai?"
+   ],
+   "got": [
+    "Delivery 2.5 km door hai.",
+    "Theek hai?"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Price Rs. 250 hai. Add karun?",
+   "expected": [
+    "Price Rs. 250 hai.",
+    "Add karun?"
+   ],
+   "got": [
+    "Price Rs. 250 hai.",
+    "Add karun?"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Dr. Mehta ki parchi chahiye. Hai aapke paas?",
+   "expected": [
+    "Dr. Mehta ki parchi chahiye.",
+    "Hai aapke paas?"
+   ],
+   "got": [
+    "Dr. Mehta ki parchi chahiye.",
+    "Hai aapke paas?"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Sach mein?! Bahut badhiya.",
+   "expected": [
+    "Sach mein?!",
+    "Bahut badhiya."
+   ],
+   "got": [
+    "Sach mein?!",
+    "Bahut badhiya."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Order no. 4521 ready hai.",
+   "expected": [
+    "Order no. 4521 ready hai."
+   ],
+   "got": [
+    "Order no. 4521 ready hai."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Pehli line\nDoosri line",
+   "expected": [
+    "Pehli line",
+    "Doosri line"
+   ],
+   "got": [
+    "Pehli line",
+    "Doosri line"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Website www.dukaan.in par dekhiye. Ok?",
+   "expected": [
+    "Website www.dukaan.in par dekhiye.",
+    "Ok?"
+   ],
+   "got": [
+    "Website www.dukaan.in par dekhiye.",
+    "Ok?"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Haan",
+   "expected": [
+    "Haan"
+   ],
+   "got": [
+    "Haan"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Unhone kaha \"kal aana.\" Phir chale gaye.",
+   "expected": [
+    "Unhone kaha \"kal aana.\"",
+    "Phir chale gaye."
+   ],
+   "got": [
+    "Unhone kaha \"kal aana.\"",
+    "Phir chale gaye."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "e.g. dahi, paneer aur ghee. Sab fresh hai.",
+   "expected": [
+    "e.g. dahi, paneer aur ghee.",
+    "Sab fresh hai."
+   ],
+   "got": [
+    "e.g. dahi, paneer aur ghee.",
+    "Sab fresh hai."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "मुझे दवाई चाहिए॥ जल्दी भेजिए।",
+   "expected": [
+    "मुझे दवाई चाहिए॥",
+    "जल्दी भेजिए।"
+   ],
+   "got": [
+    "मुझे दवाई चाहिए॥",
+    "जल्दी भेजिए।"
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Mr. Sharma ka order 10.30 baje nikla. Woh 11 baje tak pahunchega.",
+   "expected": [
+    "Mr. Sharma ka order 10.30 baje nikla.",
+    "Woh 11 baje tak pahunchega."
+   ],
+   "got": [
+    "Mr. Sharma ka order 10.30 baje nikla.",
+    "Woh 11 baje tak pahunchega."
+   ],
+   "chunkings_correct": 20,
+   "of": 20
+  },
+  {
+   "text": "Plan B. Chalega?",
+   "expected": [
+    "Plan B.",
+    "Chalega?"
+   ],
+   "got": [
+    "Plan B. Chalega?"
+   ],
+   "chunkings_correct": 0,
+   "of": 20
+  },
+  {
+   "text": "Total 450 hai.Thank you!",
+   "expected": [
+    "Total 450 hai.",
+    "Thank you!"
+   ],
+   "got": [
+    "Total 450 hai.Thank you!"
+   ],
+   "chunkings_correct": 0,
+   "of": 20
+  }
+ ]
+}
