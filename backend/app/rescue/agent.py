@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol
@@ -68,14 +69,20 @@ Current stage: {stage}. Stages in order: VERIFY → EXPLAIN → DIAGNOSE → RES
 - CLOSE: say a short thank-you, and call set_stage CLOSE.
 Call set_stage whenever the stage changes. Escalate (dispute, anger, a request beyond 3 days, repeated confusion)
 with a summary a human can act on, then tell the customer a person from the team will call them back.
-Never invent slots, prices or policies; use the tools. If a tool returns ok=false, read its error and adapt."""
+Never invent slots, prices or policies; use the tools. If a tool returns ok=false, read its error and adapt.
+Your words are spoken the moment you write them: call the tools you need FIRST, then speak. Never say something is
+booked, updated or sent before its tool call has returned ok=true."""
+
+
+OnText = Callable[[str], Awaitable[None]]
 
 
 class Brain(Protocol):
     name: str
     simulated: bool  # True = not a language model (scripted or rule-based); the UI and results say so
 
-    async def think(self, call: RescueCall) -> LLMResult: ...
+    # on_text: if given, the brain MAY stream its words through it while writing (live calls)
+    async def think(self, call: RescueCall, on_text: OnText | None = None) -> LLMResult: ...
 
 
 @dataclass
@@ -87,6 +94,7 @@ class TurnResult:
     total_ms: float
     cost_usd: float
     done: bool
+    first_text_ms: float | None = None  # streaming brains: time until the first words to speak
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +104,7 @@ class TurnResult:
             "tools": [vars(t) for t in self.tools],
             "think_ms": self.think_ms,
             "total_ms": self.total_ms,
+            "first_text_ms": self.first_text_ms,
             "cost_usd": self.cost_usd,
             "llm_calls": len(self.think_ms),
         }
@@ -168,8 +177,20 @@ class RescueCall:
 
     # ---- the loop -------------------------------------------------------------------
 
-    async def turn(self, customer_text: str | None = None) -> TurnResult:
-        """One customer utterance in, one agent reply out. None = the call just connected."""
+    async def turn(self, customer_text: str | None = None, on_say: OnText | None = None) -> TurnResult:
+        """One customer utterance in, one agent reply out. None = the call just connected.
+
+        on_say (live calls): receives the words to speak AS SOON AS they exist. A streaming brain sends them
+        while it is still writing; otherwise the whole reply arrives at the end, in one piece. Either way,
+        everything the customer will hear goes through on_say exactly once.
+        """
+        streamed: list[str] = []
+
+        async def on_text(piece: str) -> None:
+            streamed.append(piece)
+            if on_say is not None:
+                await on_say(piece)
+
         start = time.perf_counter()
         self.turns += 1
         self._turn_start = len(self.toolbox.events)
@@ -177,11 +198,14 @@ class RescueCall:
         if customer_text:
             self.toolbox.customer_spoke = True
         think_ms: list[float] = []
+        first_text_ms: float | None = None  # streaming: brain time until the first spoken words
         cost = 0.0
         say = ""
         for _ in range(MAX_STEPS):
-            r = await self.brain.think(self)
+            r = await (self.brain.think(self) if on_say is None else self.brain.think(self, on_text))
             think_ms.append(round(r.latency_ms, 1))
+            if r.first_text_ms is not None and first_text_ms is None:
+                first_text_ms = round(sum(think_ms[:-1]) + r.first_text_ms, 1)
             cost += r.cost_usd
             self.messages.append(r.message or {"role": "assistant", "content": r.content})
             if not r.tool_calls:
@@ -199,6 +223,12 @@ class RescueCall:
         if not say:  # some models finish with tools and no words; never leave the line silent
             say = "Dhanyavaad, aapka din shubh ho." if self.done else "Maaf kijiye, kya aap phir se bata sakte hain?"
             self.messages.append({"role": "assistant", "content": say})
+        spoken = "".join(streamed).strip()
+        if on_say is not None and say not in spoken:  # not streamed (rules brain, hand-over, fallback): say it now
+            await on_say((" " if spoken else "") + say)
+            spoken = f"{spoken} {say}".strip()
+        if spoken:
+            say = spoken  # with streaming, words written before a tool call were spoken too
         return TurnResult(
             say=say,
             stage=self.stage,
@@ -207,6 +237,7 @@ class RescueCall:
             total_ms=round((time.perf_counter() - start) * 1000, 1),
             cost_usd=cost,
             done=self.done,
+            first_text_ms=first_text_ms,
         )
 
     def _hand_over(self, why: str) -> str:

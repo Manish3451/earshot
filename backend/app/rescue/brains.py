@@ -19,7 +19,7 @@ from datetime import timedelta
 from typing import Any
 
 from app.core.llm import LLMClient, LLMResult, ToolCall
-from app.rescue.agent import RescueCall
+from app.rescue.agent import OnText, RescueCall
 from app.rescue.toolbox import TOOL_SPECS
 
 
@@ -32,11 +32,12 @@ class LLMBrain:
         # Thinking first = silence on the phone. "off" asks the model to answer straight away.
         self.reasoning = {"enabled": False} if llm.settings.rescue_reasoning == "off" else None
 
-    async def think(self, call: RescueCall) -> LLMResult:
+    async def think(self, call: RescueCall, on_text: OnText | None = None) -> LLMResult:
         messages = [{"role": "system", "content": call.system_prompt()}, *call.messages]
-        return await self.llm.chat(
-            messages, model=self.name, tools=TOOL_SPECS, temperature=0.2, max_tokens=300, reasoning=self.reasoning
-        )
+        kw: dict[str, Any] = {"model": self.name, "tools": TOOL_SPECS, "temperature": 0.2, "max_tokens": 300}
+        if on_text is not None:  # live call: stream, so the voice can start on the first sentence
+            return await self.llm.chat_stream(messages, on_text, reasoning=self.reasoning, **kw)
+        return await self.llm.chat(messages, reasoning=self.reasoning, **kw)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -236,7 +237,8 @@ class KeywordBrain:
     name = "keyword baseline (no LLM)"
     simulated = True
 
-    async def think(self, call: RescueCall) -> LLMResult:
+    async def think(self, call: RescueCall, on_text: OnText | None = None) -> LLMResult:
+        """on_text is ignored: rules answer in ~1 ms, so the agent speaks the whole reply at once."""
         start = time.perf_counter()
         content, tool = self._decide(call)
         latency = (time.perf_counter() - start) * 1000

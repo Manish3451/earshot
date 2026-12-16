@@ -118,7 +118,7 @@ def test_a_live_call_hears_thinks_and_speaks(client):
         ws.send_bytes(utterance())
         msgs, _ = read_until(ws, "ended")
     timings = next(m for m in msgs if m["type"] == "turn_timings")["timings"]
-    assert set(timings) == {"endpoint_wait_ms", "stt_ms", "agent_ms", "first_audio_ms"}
+    assert set(timings) == {"endpoint_wait_ms", "stt_ms", "agent_ms", "first_sentence_ms", "first_audio_ms"}
     dms = next(m for m in msgs if m["type"] == "dms")
     assert dms["shipment"]["status"] == "RESCHEDULED" and dms["shipment"]["slot"]["start_hr"] == 17
 
@@ -209,3 +209,55 @@ def test_silero_is_fast_enough_to_run_on_every_chunk():
         ep.probability(c)
     per_chunk_ms = (time.perf_counter() - start) * 1000 / len(chunks)
     assert per_chunk_ms < 5  # each chunk is 32 ms of audio; typically ~0.1 ms on a laptop
+
+
+# ---- streaming the AI's answer --------------------------------------------------------------------
+
+
+class SlowStreamingBrain:
+    """Writes one sentence, 'thinks' 300 ms, writes another: like a real model streaming its reply."""
+
+    name, simulated = "fake-stream", False
+
+    def __init__(self):
+        self.finished_at: list[float] = []
+
+    async def think(self, call, on_text=None):
+        import asyncio
+        import time
+
+        from app.core.llm import LLMResult
+
+        parts = ["नमस्ते, मैं डिलीवरी से बोल रही हूँ। ", "क्या मेरी बात राहुल जी से हो रही है?"]
+        for i, part in enumerate(parts):
+            if on_text:
+                await on_text(part)
+            if i == 0:
+                await asyncio.sleep(0.3)
+        self.finished_at.append(time.perf_counter())
+        return LLMResult("".join(parts), [], self.name, 0, 0, 0.0, 300.0, first_text_ms=1.0)
+
+
+class TimedSpeech(FakeSpeech):
+    def __init__(self, heard):
+        super().__init__(heard)
+        self.spoken_at: list[float] = []
+
+    async def tts(self, text: str, language: str):
+        import time
+
+        self.spoken_at.append(time.perf_counter())
+        async for chunk in super().tts(text, language):
+            yield chunk
+
+
+def test_the_voice_starts_on_the_first_sentence_while_the_ai_is_still_writing(client):
+    brain, fake = SlowStreamingBrain(), TimedSpeech([])
+    app.state.rescue_brain, app.state.speech = brain, fake
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        msgs, audio = read_until(ws, "listening")
+    assert fake.spoken == ["नमस्ते, मैं डिलीवरी से बोल रही हूँ।", "क्या मेरी बात राहुल जी से हो रही है?"]
+    assert fake.spoken_at[0] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
+    turn = next(m for m in msgs if m["type"] == "agent")["turn"]
+    assert turn["say"].startswith("नमस्ते") and turn["first_text_ms"] == 1.0

@@ -8,7 +8,7 @@ import { MicStreamer, Player } from "../lib/duplexAudio";
 // D1 = the pipe. Interrupting the agent (barge-in) is D4.
 
 type Shipment = { awb: string; customer_name: string; failure_reason: string; cod_amount: number };
-type Timings = { endpoint_wait_ms: number; stt_ms?: number; agent_ms: number; first_audio_ms?: number };
+type Timings = { endpoint_wait_ms: number; stt_ms?: number; agent_ms: number; first_sentence_ms?: number; first_audio_ms?: number };
 type Line =
   | { who: "customer"; text: string; modelMs?: number }
   | { who: "agent"; text: string; tools: { name: string; ok: boolean }[]; timings?: Timings };
@@ -158,7 +158,7 @@ export default function Live() {
                 {l.text}
                 {l.timings?.first_audio_ms !== undefined && (
                   <span className="readout mt-2 block text-xs text-muted">
-                    silence wait {l.timings.endpoint_wait_ms} ms + hearing {Math.round(l.timings.stt_ms ?? 0)} ms → thinking {Math.round(l.timings.agent_ms)} ms → first sound at{" "}
+                    silence wait {l.timings.endpoint_wait_ms} ms + hearing {Math.round(l.timings.stt_ms ?? 0)} ms → first sentence ready {Math.round(l.timings.first_sentence_ms ?? l.timings.agent_ms)} ms (whole answer {Math.round(l.timings.agent_ms)}) → first sound at{" "}
                     <span className="text-ink">{Math.round(l.timings.endpoint_wait_ms + l.timings.first_audio_ms)} ms</span> after you stopped
                   </span>
                 )}

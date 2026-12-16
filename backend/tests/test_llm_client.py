@@ -82,3 +82,28 @@ def test_parse_json_handles_fences_and_prose():
 
 async def _no_sleep(_):
     return None
+
+
+async def test_chat_stream_passes_words_on_early_and_glues_tool_calls_back_together():
+    """Server-sent events: words arrive as pieces, a tool call arrives in fragments split by index."""
+    events = [
+        {"choices": [{"delta": {"content": "Ek "}}]},
+        {"choices": [{"delta": {"content": "minute। "}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "get_slots"}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": '{"da'}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'y": 1}'}}]}}]},
+        {"model": "m", "choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 7, "cost": 0.0003}},
+    ]
+    body = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+    llm = make_client(lambda request: httpx.Response(200, text=body, headers={"content-type": "text/event-stream"}))
+    pieces: list[str] = []
+
+    async def on_text(p: str) -> None:
+        pieces.append(p)
+
+    r = await llm.chat_stream([{"role": "user", "content": "hi"}], on_text, tools=[{"type": "function"}])
+    assert pieces == ["Ek ", "minute। "]
+    assert r.content == "Ek minute। " and r.first_text_ms is not None
+    assert [(t.id, t.name, t.arguments) for t in r.tool_calls] == [("c1", "get_slots", {"day": 1})]
+    assert r.message["tool_calls"][0]["function"] == {"name": "get_slots", "arguments": '{"day": 1}'}
+    assert r.cost_usd == 0.0003 and llm.meter.spent_usd == 0.0003

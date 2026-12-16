@@ -17,18 +17,27 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
 from app.duplex.endpoint import Endpointer, make_endpointer
 from app.duplex.speech_client import Speech
 from app.rescue.agent import RescueCall
-from app.voice.sentences import split_all
+from app.voice.sentences import SentenceSplitter
 
 log = logging.getLogger(__name__)
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 SendBytes = Callable[[bytes], Awaitable[None]]
 PLAYBACK_MARGIN_S = 0.25  # the browser's own buffering before sound comes out
+
+
+@dataclass
+class _Voice:
+    """What has been spoken in this reply: when the first sound left, and how many seconds were sent."""
+
+    started_at: float | None = None
+    audio_s: float = 0.0
 
 
 def ms_since(t: float) -> float:
@@ -96,29 +105,42 @@ class DuplexSession:
                     await self.set_state("listening")
                     return
             await self.set_state("thinking")
+            # The pipeline: AI words ─► sentence splitter ─► queue ─► speaker task (TTS ─► browser).
+            # The speaker starts on the FIRST finished sentence while the AI is still writing the rest.
             t0 = time.perf_counter()
-            turn = await self.call.turn(text)
+            splitter, queue = SentenceSplitter(), asyncio.Queue[str | None]()
+            voice = _Voice()
+
+            def emit(sentences: list[str]) -> None:
+                for sentence in sentences:
+                    timings.setdefault("first_sentence_ms", ms_since(t0))  # brain time until a speakable sentence
+                    queue.put_nowait(sentence)
+
+            async def on_say(piece: str) -> None:
+                emit(splitter.feed(piece))
+
+            speaker = asyncio.create_task(self._speak(queue, voice, heard_at, timings))
+            try:
+                turn = await self.call.turn(text, on_say)
+                emit(splitter.flush())
+            except BaseException:
+                speaker.cancel()
+                raise
+            finally:
+                queue.put_nowait(None)  # "no more sentences"
             timings["agent_ms"] = ms_since(t0)
+            if turn.first_text_ms is not None:
+                timings["llm_first_text_ms"] = turn.first_text_ms
             await self.send_json({"type": "agent", "turn": turn.to_dict()})
             await self.send_json(self._dms())
-            await self.set_state("speaking")
-            started_at: float | None = None  # when the first audio byte left: playback starts about then
-            audio_s = 0.0  # seconds of agent audio sent so far
-            for sentence in split_all(turn.say) or [turn.say]:
-                await self.send_json({"type": "audio_start", "text": sentence, "rate": 24_000})
-                async for chunk in self.speech.tts(sentence, self.language):
-                    if started_at is None:
-                        started_at = time.perf_counter()
-                        if heard_at is not None:
-                            timings["first_audio_ms"] = ms_since(heard_at)  # customer done → first agent sound sent
-                    audio_s += len(chunk) / 2 / 24_000
-                    await self.send_bytes(chunk)
-                await self.send_json({"type": "audio_end", "text": sentence})
+            await speaker
             await self.send_json({"type": "turn_timings", "timings": timings})
             # Audio is SENT much faster than it PLAYS (3 s of speech leaves in ~0.1 s). Stay "speaking" until the
             # browser has played it, or the agent's own voice from the speakers could be heard as the customer.
-            if started_at is not None:
-                await asyncio.sleep(max(0.0, started_at + audio_s + PLAYBACK_MARGIN_S - time.perf_counter()))
+            if voice.started_at is not None:
+                await asyncio.sleep(
+                    max(0.0, voice.started_at + voice.audio_s + PLAYBACK_MARGIN_S - time.perf_counter())
+                )
             await self.set_state("ended" if self.call.done else "listening")
         except asyncio.CancelledError:
             raise  # D4: a barge-in cancels this task
@@ -132,6 +154,23 @@ class DuplexSession:
             log.warning("duplex reply failed: %s", e)
             await self.send_json({"type": "error", "message": f"speech service problem: {type(e).__name__}"})
             await self.set_state("listening")
+
+    async def _speak(
+        self, queue: asyncio.Queue[str | None], voice: _Voice, heard_at: float | None, timings: dict[str, Any]
+    ) -> None:
+        """Speak sentences as they arrive, in order, until the None that says the reply is complete."""
+        while (sentence := await queue.get()) is not None:
+            if voice.started_at is None:
+                await self.set_state("speaking")
+            await self.send_json({"type": "audio_start", "text": sentence, "rate": 24_000})
+            async for chunk in self.speech.tts(sentence, self.language):
+                if voice.started_at is None:
+                    voice.started_at = time.perf_counter()  # playback starts about now
+                    if heard_at is not None:
+                        timings["first_audio_ms"] = ms_since(heard_at)  # customer done → first agent sound sent
+                voice.audio_s += len(chunk) / 2 / 24_000
+                await self.send_bytes(chunk)
+            await self.send_json({"type": "audio_end", "text": sentence})
 
     async def set_state(self, state: str) -> None:
         await self.send_json({"type": "state", "state": state})
