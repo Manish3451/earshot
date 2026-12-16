@@ -20,7 +20,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
-from app.duplex.endpoint import EnergyEndpointer
+from app.duplex.endpoint import Endpointer, make_endpointer
 from app.duplex.speech_client import Speech
 from app.rescue.agent import RescueCall
 from app.voice.sentences import split_all
@@ -36,10 +36,17 @@ def ms_since(t: float) -> float:
 
 
 class DuplexSession:
-    def __init__(self, call: RescueCall, speech: Speech, send_json: SendJson, send_bytes: SendBytes):
+    def __init__(
+        self,
+        call: RescueCall,
+        speech: Speech,
+        send_json: SendJson,
+        send_bytes: SendBytes,
+        endpointer: Endpointer | None = None,
+    ):
         self.call, self.speech = call, speech
         self.send_json, self.send_bytes = send_json, send_bytes
-        self.endpointer = EnergyEndpointer()
+        self.endpointer = endpointer or make_endpointer()
         self.reply: asyncio.Task[None] | None = None  # the agent's current reply, if any
         self.language = call.shipment["language"]
 

@@ -81,6 +81,7 @@ class FakeSpeech:
 def client():
     with TestClient(app) as c:
         app.state.rescue_brain = KeywordBrain()
+        app.state.make_endpointer = EnergyEndpointer  # synthetic tones are "speech" only to a loudness detector
         yield c
 
 
@@ -144,3 +145,67 @@ def test_speech_token_header_only_when_set():
 
     assert Settings(speech_token=None).speech_headers() == {}
     assert Settings(speech_token=SecretStr("abc")).speech_headers() == {"x-speech-token": "abc"}
+
+
+# ---- Silero VAD (D2): real speech clips -------------------------------------------------------
+
+SAMPLES = __import__("pathlib").Path(__file__).resolve().parents[2] / "speech" / "samples"
+
+
+def speech_clip(name: str = "hi_reschedule") -> bytes:
+    import wave
+
+    with wave.open(str(SAMPLES / f"{name}.wav")) as w:
+        assert w.getframerate() == RATE
+        return w.readframes(w.getnframes())
+
+
+def noise(ms: int, amp: float = 0.2) -> bytes:
+    rng = np.random.default_rng(1)
+    return (rng.normal(0, amp, int(RATE * ms / 1000)).clip(-1, 1) * 32767).astype(np.int16).tobytes()
+
+
+def feed_in_frames(ep, pcm: bytes, frame: int = 1280):
+    """Feed like the browser does (40 ms frames); return [(event, seconds of audio fed so far)]."""
+    out, fed = [], 0
+    for i in range(0, len(pcm), frame):
+        fed += len(pcm[i : i + frame]) // 2
+        out += [(e, fed / RATE) for e in ep.feed(pcm[i : i + frame])]
+    return out
+
+
+def test_silero_hears_a_real_sentence_and_ends_the_turn_about_400_ms_after():
+    from app.duplex.endpoint import SileroEndpointer
+
+    speech = speech_clip()
+    lead, tail = quiet(500), quiet(1500)
+    events = feed_in_frames(SileroEndpointer(), lead + speech + tail)
+    kinds = [e.kind for e, _ in events]
+    assert kinds == ["speech_start", "speech_end"]
+    end_event, at = events[1]
+    assert len(end_event.audio) > len(speech) * 0.8  # the utterance came back whole
+    speech_ends_at = (len(lead) + len(speech)) / 2 / RATE
+    assert kinds.count("speech_end") == 1  # the 288 ms pause mid-sentence did NOT split the turn
+    assert 0.3 <= at - speech_ends_at <= 0.7  # ~400 ms window (+ the clip's own trailing quiet)
+
+
+def test_noise_fools_the_loudness_detector_but_not_silero():
+    from app.duplex.endpoint import SileroEndpointer
+
+    hiss = quiet(300) + noise(1500) + quiet(1000)  # e.g. a fan or traffic: loud, but not a voice
+    assert [e.kind for e, _ in feed_in_frames(EnergyEndpointer(), hiss)][:1] == ["speech_start"]
+    assert feed_in_frames(SileroEndpointer(), hiss) == []
+
+
+def test_silero_is_fast_enough_to_run_on_every_chunk():
+    import time
+
+    from app.duplex.endpoint import SileroEndpointer
+
+    ep, pcm = SileroEndpointer(), speech_clip()
+    chunks = [np.frombuffer(pcm[i : i + 1024], np.int16) for i in range(0, len(pcm) - 1024, 1024)]
+    start = time.perf_counter()
+    for c in chunks:
+        ep.probability(c)
+    per_chunk_ms = (time.perf_counter() - start) * 1000 / len(chunks)
+    assert per_chunk_ms < 5  # each chunk is 32 ms of audio; typically ~0.1 ms on a laptop

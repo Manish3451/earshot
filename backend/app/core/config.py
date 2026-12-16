@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     rescue_reasoning: str = "off"
     # The speech service (speech/ folder): Maya Transcribe now, Maya 2 Native later. Your Mac now, RunPod later.
     speech_url: str = "http://localhost:8100"
+    # Live call: who decides "the customer finished"? silero (neural VAD) or energy (loudness), and after how
+    # much silence. Empty = the endpointer's own default (silero 400 ms, energy 700 ms).
+    endpointer: str = "silero"
+    endpoint_silence_ms: int | None = None
     # Shared secret for the speech service (must match SPEECH_TOKEN on the pod). Empty = local, no token.
     speech_token: SecretStr | None = None
 

@@ -79,3 +79,14 @@ Backend + speech service + Maya 2 on the same pod (`speech/runpod/start_app.sh`)
 | 282–353 ms | 1–6 ms | **313–390 ms (median 330)** |
 
 So about **1.03 s** from the end of speech to the first audio leaving the server, of which 700 ms is the fixed silence window (D2 target). With the backend on the Mac instead, hearing took 1.6–5 s: uploading each recording in one burst over a 240 ms link. Production keeps the app next to the GPU.
+
+### 7d. D2: Silero VAD ends the turn sooner (same day)
+`SileroEndpointer` (Silero VAD v5, ONNX, 2.2 MB, CPU): **0.077 ms per 32 ms chunk** on the M4. It ignores loud noise that the loudness detector takes for speech (test: `test_noise_fools_the_loudness_detector_but_not_silero`), so the silence window drops from 700 to **400 ms**. Why not 300 ms: in the Hindi test clip the speaker pauses **288 ms mid-sentence**, and real speakers pause longer than synthetic voices. Tune with `ENDPOINT_SILENCE_MS` after tests with real callers.
+
+Same setup as 7c (app on the pod, keyword brain, 5 calls):
+
+| silence window | hearing | agent | first audio sent | end of speech → first audio |
+|---|---|---|---|---|
+| 400 ms | 296–585 ms | 2–4 ms | 342–629 ms (median 377) | **~780 ms median** (was ~1,030) |
+
+One of the five runs was slow (hearing 571 ms in the model); not yet explained.

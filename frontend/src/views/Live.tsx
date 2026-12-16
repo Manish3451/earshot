@@ -50,7 +50,7 @@ export default function Live() {
     }
     const e = JSON.parse(m.data);
     if (e.type === "state") setState(e.state);
-    else if (e.type === "call") setBrain(e.simulated ? `${e.brain} (no AI)` : e.brain);
+    else if (e.type === "call") setBrain(`${e.simulated ? `${e.brain} (no AI)` : e.brain} · turn ends after ${e.silence_ms} ms of silence (${e.endpointer})`);
     else if (e.type === "user_speech_start") setYouTalking(true);
     else if (e.type === "user_speech_end") setYouTalking(false);
     else if (e.type === "transcript" && e.text) setLines((ls) => [...ls, { who: "customer", text: e.text, modelMs: e.model_ms }]);
@@ -158,7 +158,7 @@ export default function Live() {
                 {l.text}
                 {l.timings?.first_audio_ms !== undefined && (
                   <span className="readout mt-2 block text-xs text-muted">
-                    silence wait {l.timings.endpoint_wait_ms} + hearing {Math.round(l.timings.stt_ms ?? 0)} ms → thinking {Math.round(l.timings.agent_ms)} ms → first sound at{" "}
+                    silence wait {l.timings.endpoint_wait_ms} ms + hearing {Math.round(l.timings.stt_ms ?? 0)} ms → thinking {Math.round(l.timings.agent_ms)} ms → first sound at{" "}
                     <span className="text-ink">{Math.round(l.timings.endpoint_wait_ms + l.timings.first_audio_ms)} ms</span> after you stopped
                   </span>
                 )}

@@ -1,21 +1,27 @@
 """Endpointing: watch a nonstop stream of microphone audio and decide when the customer starts and stops talking.
 
-    frames in (16 kHz, 16-bit) ─► loud enough? ─► "speech_start" ... quiet for 700 ms ─► "speech_end" + the audio
+    frames in (16 kHz, 16-bit) ─► chunk ─► "is this speech?" ─► "speech_start" ... quiet for N ms ─► "speech_end"
 
-This is an ENERGY detector: it measures loudness (RMS). Simple, fast, no model, but fooled by loud noise.
-D2 swaps in Silero VAD (a small neural network) behind the same feed() interface.
+Two judges answer "is this speech?", behind the same feed() interface:
 
+    EnergyEndpointer   loudness (RMS). No model, but a fan, traffic or the TV counts as "speech", so it needs a
+                       long silence window (700 ms) to be safe.
+    SileroEndpointer   Silero VAD, a 2 MB neural network trained to tell VOICE from noise. Because it rarely
+                       mistakes noise for speech, or a soft syllable for silence, we can end the turn sooner (400 ms).
+
+The silence window is the biggest single latency knob in the whole agent: every turn waits for it.
 Time here is counted in SAMPLES, not the wall clock: 16,000 samples = 1 second, whatever the network does.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
 RATE = 16_000
-CHUNK = 320  # 20 ms: the unit we judge "speech or not"
+SILERO_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 
 
 @dataclass
@@ -26,33 +32,37 @@ class Event:
 
 
 @dataclass
-class EnergyEndpointer:
-    silence_ms: int = 700  # this much quiet after speech = the turn is over (the biggest latency knob!)
+class Endpointer:
+    """The turn logic. Subclasses only decide, chunk by chunk, whether a chunk is speech."""
+
+    silence_ms: int = 700  # this much non-speech after speech = the turn is over
     min_speech_ms: int = 200  # shorter blips (a cough, a click) are not speech
     preroll_ms: int = 300  # keep this much audio from just before speech_start, so the first syllable survives
     max_ms: int = 25_000  # the transcriber takes at most 30 s
-    floor: float = 0.006  # never treat anything quieter than this as speech (RMS of float audio, 0..1)
+    chunk: int = 320  # samples per judgement (20 ms)
 
     _pending: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int16))
     _pre: list[np.ndarray] = field(default_factory=list)
     _utt: list[np.ndarray] = field(default_factory=list)
-    _noise: float = 0.0
-    _chunks_seen: int = 0
     _speaking: bool = False
-    _voiced: int = 0  # 20 ms chunks judged loud, in this utterance
-    _quiet: int = 0  # 20 ms chunks of quiet since the last loud one
+    _voiced: int = 0  # chunks judged speech, in this utterance
+    _quiet: int = 0  # chunks of non-speech since the last speech chunk
 
     @property
     def speaking(self) -> bool:
         return self._speaking
 
+    @property
+    def chunk_ms(self) -> float:
+        return self.chunk * 1000 / RATE
+
     def feed(self, pcm: bytes) -> list[Event]:
         """Give it any amount of audio; get back the events it caused (usually none)."""
         self._pending = np.concatenate([self._pending, np.frombuffer(pcm, np.int16)])
         events: list[Event] = []
-        while len(self._pending) >= CHUNK:
-            chunk, self._pending = self._pending[:CHUNK], self._pending[CHUNK:]
-            event = self._judge(chunk)
+        while len(self._pending) >= self.chunk:
+            chunk, self._pending = self._pending[: self.chunk], self._pending[self.chunk :]
+            event = self._step(chunk)
             if event:
                 events.append(event)
         return events
@@ -60,33 +70,93 @@ class EnergyEndpointer:
     def reset(self) -> None:
         self._utt, self._speaking, self._voiced, self._quiet = [], False, 0, 0
 
-    def _judge(self, chunk: np.ndarray) -> Event | None:
-        level = float(np.sqrt(np.mean((chunk.astype(np.float32) / 32768) ** 2)))
-        self._chunks_seen += 1
-        if self._chunks_seen <= 10:  # the first 200 ms: learn how loud the room is
-            self._noise += level / 10
-        loud = self._chunks_seen > 10 and level > max(self.floor, self._noise * 3)
+    def is_speech(self, chunk: np.ndarray) -> bool:
+        raise NotImplementedError
+
+    def _step(self, chunk: np.ndarray) -> Event | None:
+        speech = self.is_speech(chunk)
         if not self._speaking:
             self._pre.append(chunk)
-            if len(self._pre) > self.preroll_ms // 20:
+            if len(self._pre) * self.chunk_ms > self.preroll_ms:
                 self._pre.pop(0)
-            if not loud:
+            if not speech:
                 return None
             self._speaking, self._utt, self._voiced, self._quiet = True, list(self._pre), 0, 0
             return Event("speech_start")
         self._utt.append(chunk)
-        if loud:
+        if speech:
             self._voiced += 1
             self._quiet = 0
         else:
             self._quiet += 1
-        too_long = len(self._utt) * 20 >= self.max_ms
-        if self._quiet * 20 < self.silence_ms and not too_long:
+        too_long = len(self._utt) * self.chunk_ms >= self.max_ms
+        if self._quiet * self.chunk_ms < self.silence_ms and not too_long:
             return None
-        speech_ms = self._voiced * 20
+        speech_ms = self._voiced * self.chunk_ms
         audio = np.concatenate(self._utt).tobytes()
         self.reset()
         self._pre = []
         if speech_ms < self.min_speech_ms:
             return Event("speech_end", b"", speech_ms)  # a blip: the caller ignores empty audio
         return Event("speech_end", audio, speech_ms)
+
+
+@dataclass
+class EnergyEndpointer(Endpointer):
+    """Loudness: speech = clearly louder than the room's noise floor, learned in the first 200 ms."""
+
+    floor: float = 0.006  # never treat anything quieter than this as speech (RMS of float audio, 0..1)
+    _noise: float = 0.0
+    _chunks_seen: int = 0
+
+    def is_speech(self, chunk: np.ndarray) -> bool:
+        level = float(np.sqrt(np.mean((chunk.astype(np.float32) / 32768) ** 2)))
+        self._chunks_seen += 1
+        if self._chunks_seen <= 10:  # the first 200 ms: learn how loud the room is
+            self._noise += level / 10
+            return False
+        return level > max(self.floor, self._noise * 3)
+
+
+@dataclass
+class SileroEndpointer(Endpointer):
+    """Silero VAD v5: a speech probability for every 32 ms chunk.
+
+    Hysteresis, like Silero's own helper: a chunk STARTS speech at p >= 0.5, but while someone is talking it
+    only counts as silence below 0.35. So a soft syllable in the middle of a word doesn't end the turn.
+    """
+
+    # 400, not 300: the Hindi test clip pauses 288 ms mid-sentence; real people pause longer than that.
+    silence_ms: int = 400
+    chunk: int = 512  # the model takes exactly 512 samples at 16 kHz
+    threshold: float = 0.5
+    _session: object = None
+    _state: np.ndarray = field(default_factory=lambda: np.zeros((2, 1, 128), np.float32))
+    _context: np.ndarray = field(default_factory=lambda: np.zeros((1, 64), np.float32))  # last 64 samples
+    last_p: float = 0.0
+
+    def __post_init__(self) -> None:
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()
+        opts.inter_op_num_threads = opts.intra_op_num_threads = 1  # tiny model: one thread is fastest
+        self._session = ort.InferenceSession(str(SILERO_MODEL), sess_options=opts, providers=["CPUExecutionProvider"])
+
+    def probability(self, chunk: np.ndarray) -> float:
+        x = np.concatenate([self._context, (chunk.astype(np.float32) / 32768)[None, :]], axis=1)
+        out, self._state = self._session.run(  # type: ignore[attr-defined]
+            None, {"input": x, "state": self._state, "sr": np.array(RATE, dtype=np.int64)}
+        )
+        self._context = x[:, -64:]
+        return float(out[0][0])
+
+    def is_speech(self, chunk: np.ndarray) -> bool:
+        self.last_p = self.probability(chunk)
+        return self.last_p >= (self.threshold - 0.15 if self._speaking else self.threshold)
+
+
+def make_endpointer(kind: str = "silero", silence_ms: int | None = None) -> Endpointer:
+    ep: Endpointer = SileroEndpointer() if kind == "silero" else EnergyEndpointer()
+    if silence_ms is not None:
+        ep.silence_ms = silence_ms
+    return ep

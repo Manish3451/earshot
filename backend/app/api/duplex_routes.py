@@ -66,10 +66,19 @@ async def duplex(ws: WebSocket) -> None:
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})
                     continue
-                session = DuplexSession(call, ws.app.state.speech, send_json, send_bytes)
+                session = DuplexSession(
+                    call, ws.app.state.speech, send_json, send_bytes, ws.app.state.make_endpointer()
+                )
                 brain = ws.app.state.rescue_brain
                 await send_json(
-                    {"type": "call", "brain": brain.name, "simulated": brain.simulated, "shipment": call.shipment}
+                    {
+                        "type": "call",
+                        "brain": brain.name,
+                        "simulated": brain.simulated,
+                        "shipment": call.shipment,
+                        "endpointer": type(session.endpointer).__name__.removesuffix("Endpointer").lower(),
+                        "silence_ms": session.endpointer.silence_ms,
+                    }
                 )
                 await session.start()
     except WebSocketDisconnect:
