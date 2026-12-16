@@ -1,0 +1,137 @@
+"""Duplex: the endpointer on synthetic audio, and a whole live call over the WebSocket with a fake speech service."""
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app.duplex.endpoint import RATE, EnergyEndpointer
+from app.main import app
+from app.rescue.brains import KeywordBrain
+
+
+def tone(ms: int, amp: float = 0.2) -> bytes:
+    """A 220 Hz tone: loud enough to count as 'speech' for an energy detector."""
+    t = np.arange(int(RATE * ms / 1000)) / RATE
+    return (np.sin(2 * np.pi * 220 * t) * amp * 32767).astype(np.int16).tobytes()
+
+
+def quiet(ms: int) -> bytes:
+    rng = np.random.default_rng(0)
+    return (rng.normal(0, 0.001, int(RATE * ms / 1000)) * 32767).astype(np.int16).tobytes()
+
+
+def utterance(speech_ms: int = 800) -> bytes:
+    return quiet(300) + tone(speech_ms) + quiet(900)
+
+
+# ---- the endpointer ---------------------------------------------------------------------------
+
+
+def test_one_utterance_gives_start_then_end_with_the_audio():
+    ep = EnergyEndpointer()
+    events = ep.feed(utterance(800))
+    assert [e.kind for e in events] == ["speech_start", "speech_end"]
+    end = events[1]
+    assert 750 <= end.speech_ms <= 850
+    seconds = len(end.audio) / 2 / RATE
+    assert 0.8 + 0.6 <= seconds <= 0.3 + 0.8 + 0.8  # pre-roll + speech + the silence window
+
+
+def test_feeding_in_tiny_pieces_gives_the_same_result():
+    ep = EnergyEndpointer()
+    audio = utterance(600)
+    events = [e for i in range(0, len(audio), 100) for e in ep.feed(audio[i : i + 100])]  # 50-sample pieces
+    assert [e.kind for e in events] == ["speech_start", "speech_end"]
+
+
+def test_a_short_blip_is_not_speech():
+    ep = EnergyEndpointer()
+    events = ep.feed(quiet(300) + tone(100) + quiet(900))
+    assert events[-1].kind == "speech_end" and events[-1].audio == b""
+
+
+def test_a_pause_shorter_than_the_silence_window_keeps_the_turn_open():
+    ep = EnergyEndpointer(silence_ms=700)
+    events = ep.feed(quiet(300) + tone(500) + quiet(400) + tone(500) + quiet(900))  # "kal... shaam"
+    assert [e.kind for e in events] == ["speech_start", "speech_end"]
+    assert events[1].speech_ms >= 950
+
+
+# ---- a live call, end to end ------------------------------------------------------------------
+
+
+class FakeSpeech:
+    def __init__(self, heard: list[str]):
+        self.heard = list(heard)
+        self.spoken: list[str] = []
+
+    async def stt(self, pcm16k: bytes) -> dict:
+        return {"text": self.heard.pop(0) if self.heard else "", "ms": 5.0}
+
+    async def aclose(self) -> None:
+        return None
+
+    async def tts(self, text: str, language: str):
+        self.spoken.append(text)
+        for _ in range(2):
+            yield b"\x01\x00" * 480  # 20 ms of 24 kHz audio per chunk
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as c:
+        app.state.rescue_brain = KeywordBrain()
+        yield c
+
+
+def read_until(ws, state: str):
+    """Collect messages until the server reports `state`. Returns (json messages, audio bytes)."""
+    msgs, audio = [], b""
+    while True:
+        m = ws.receive()
+        if m.get("bytes") is not None:
+            audio += m["bytes"]
+            continue
+        import json
+
+        msg = json.loads(m["text"])
+        msgs.append(msg)
+        if msg["type"] == "state" and msg["state"] == state:
+            return msgs, audio
+        assert msg["type"] != "error", msg
+
+
+def test_a_live_call_hears_thinks_and_speaks(client):
+    fake = FakeSpeech(["Haan, main Rahul", "Kal shaam ko bhej do", "Haan"])
+    app.state.speech = fake
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        msgs, audio = read_until(ws, "listening")  # the greeting is spoken first
+        assert msgs[0]["type"] == "call" and audio and "Rahul" in " ".join(fake.spoken)  # spoken sentence by sentence
+        for _ in range(2):
+            ws.send_bytes(utterance())
+            msgs, audio = read_until(ws, "listening")
+            kinds = [m["type"] for m in msgs]
+            assert kinds.index("user_speech_end") < kinds.index("transcript") < kinds.index("agent")
+            assert audio and "turn_timings" in kinds
+        ws.send_bytes(utterance())
+        msgs, _ = read_until(ws, "ended")
+    timings = next(m for m in msgs if m["type"] == "turn_timings")["timings"]
+    assert set(timings) == {"endpoint_wait_ms", "stt_ms", "agent_ms", "first_audio_ms"}
+    dms = next(m for m in msgs if m["type"] == "dms")
+    assert dms["shipment"]["status"] == "RESCHEDULED" and dms["shipment"]["slot"]["start_hr"] == 17
+
+
+def test_silence_and_bad_messages_do_not_break_the_call(client):
+    app.state.speech = FakeSpeech([""])  # the transcriber hears nothing
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_bytes(tone(500))  # audio before "start" is ignored
+        ws.send_text("not json")
+        assert ws.receive_json()["type"] == "error"
+        ws.send_json({"type": "start", "awb": "NOPE"})
+        assert ws.receive_json()["type"] == "error"
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until(ws, "listening")
+        ws.send_bytes(utterance())
+        msgs, _ = read_until(ws, "listening")  # empty transcript → straight back to listening
+        assert any(m["type"] == "transcript" and m["text"] == "" for m in msgs)

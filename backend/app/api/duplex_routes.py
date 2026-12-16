@@ -1,0 +1,79 @@
+"""The live (duplex) call: one WebSocket carrying audio both ways.
+
+Client -> server   text   {"type": "start", "awb": "AWB1001"}      then the agent speaks first
+                   binary raw mic audio: 16-bit PCM, mono, 16 kHz, any chunk size, nonstop
+Server -> client   text   {"type": "state", "state": listening|hearing|thinking|speaking|ended}
+                          {"type": "user_speech_start"} / {"type": "user_speech_end", ...}
+                          {"type": "transcript", "text", "model_ms"}
+                          {"type": "agent", "turn": {...}}  {"type": "dms", ...}
+                          {"type": "audio_start", "text", "rate": 24000} ... {"type": "audio_end"}
+                          {"type": "turn_timings", "timings": {endpoint_wait_ms, stt_ms, agent_ms, first_audio_ms}}
+                   binary the agent's voice: 16-bit PCM, mono, 24 kHz, in the order it should play
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from app.api.rescue_routes import fresh_dms
+from app.duplex.session import DuplexSession
+from app.rescue.agent import RescueCall
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+MAX_FRAME_BYTES = 64_000  # one message of mic audio: 2 s at most (the browser sends ~40 ms at a time)
+
+
+@router.websocket("/ws/duplex")
+async def duplex(ws: WebSocket) -> None:
+    await ws.accept()
+    lock = asyncio.Lock()  # listening and responding both send; one message at a time on the wire
+
+    async def send_json(msg: dict[str, Any]) -> None:
+        async with lock:
+            await ws.send_json(msg)
+
+    async def send_bytes(data: bytes) -> None:
+        async with lock:
+            await ws.send_bytes(data)
+
+    session: DuplexSession | None = None
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes") is not None:
+                if session is None or len(msg["bytes"]) > MAX_FRAME_BYTES:
+                    continue  # audio before "start", or an oversized frame: drop it
+                await session.on_audio(msg["bytes"])
+                continue
+            try:
+                data = json.loads(msg.get("text") or "{}")
+            except json.JSONDecodeError:
+                await send_json({"type": "error", "message": "bad message"})
+                continue
+            if data.get("type") == "start":
+                if session:
+                    await session.close()
+                try:
+                    call = RescueCall(fresh_dms(), str(data.get("awb", "")), ws.app.state.rescue_brain)
+                except ValueError as e:
+                    await send_json({"type": "error", "message": str(e)})
+                    continue
+                session = DuplexSession(call, ws.app.state.speech, send_json, send_bytes)
+                brain = ws.app.state.rescue_brain
+                await send_json(
+                    {"type": "call", "brain": brain.name, "simulated": brain.simulated, "shipment": call.shipment}
+                )
+                await session.start()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if session:
+            await session.close()

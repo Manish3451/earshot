@@ -265,3 +265,13 @@ async def test_only_misses_in_a_row_end_the_call(dms):
     for line in ["Haan", "hmm", "pata nahi", "kal", "achha", "hmm"]:  # 2 misses, understood, 2 misses
         t = await call.turn(line)
     assert not t.done and call.stage != "ESCALATE"
+
+
+async def test_baseline_verify_and_ask_for_a_slot_in_one_sentence(dms):
+    """Found in the first live (duplex) call: "हाँ जी ... कल शाम को भेज दीजिए" verified but never reached CONFIRM."""
+    call = RescueCall(dms, "AWB1002", KeywordBrain(), today=TODAY)
+    await call.turn(None)
+    t = await call.turn("हाँ जी, मैं बोल रही हूँ, कल शाम को भेज दीजिए")
+    assert call.stage == "CONFIRM" and "बुक" in t.say
+    t = await call.turn("हाँ")
+    assert t.done and dms.get_shipment("AWB1002")["shipment"]["status"] == "RESCHEDULED"

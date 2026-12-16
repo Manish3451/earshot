@@ -3,7 +3,8 @@
     uv run uvicorn speech.server:app --port 8100
 
     POST /stt     body = an audio file (WAV best; any rate, mono or stereo) → {"text", "ms", "audio_s", "device"}
-    GET  /health  {"ok", "stt": model id, "device"} once the model is loaded
+    POST /tts     {"text", "language"} → raw PCM, 16-bit mono 24 kHz, streamed (X-Sample-Rate header)
+    GET  /health  {"ok", "stt": model id, "tts": voice name, "device"} once the model is loaded
 
 Why a separate process from the main app? The models need torch (~2 GB of libraries) and a GPU.
 The main app stays small and deployable; this service runs wherever the GPU is (your Mac now, RunPod later),
@@ -20,8 +21,12 @@ import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from speech.stt import MAX_SECONDS, MODEL_ID, SAMPLE_RATE, MayaTranscriber
+from speech.tts import RATE as TTS_RATE
+from speech.tts import make_voice
 
 log = logging.getLogger("speech")
 MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
@@ -30,6 +35,7 @@ MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.stt = MayaTranscriber()  # load once (seconds), not per request
+    app.state.voice = make_voice()
     log.warning("Maya Transcribe ready on %s (loaded in %.1f s)", app.state.stt.device, app.state.stt.load_s)
     yield
 
@@ -54,7 +60,7 @@ def decode(data: bytes) -> np.ndarray:
 @app.get("/health")
 def health(request: Request) -> dict:
     stt = request.app.state.stt
-    return {"ok": True, "stt": MODEL_ID, "device": stt.device}
+    return {"ok": True, "stt": MODEL_ID, "tts": request.app.state.voice.name, "device": stt.device}
 
 
 @app.post("/stt")
@@ -72,3 +78,19 @@ async def stt(request: Request, style: str = "mixed", language: str = "Hindi") -
     # The model blocks for ~0.5-1.5 s; run it in a worker thread so the server can still answer /health.
     t = await run_in_threadpool(request.app.state.stt.transcribe, audio, style, language)
     return {"text": t.text, "ms": t.ms, "audio_s": t.audio_s, "device": t.device}
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+    language: str = "hinglish"  # hinglish | hi | en
+
+
+@app.post("/tts")
+async def tts(body: SpeakIn, request: Request) -> StreamingResponse:
+    """One sentence in, audio out as it is made. The caller plays chunks as they arrive."""
+    voice = request.app.state.voice
+    return StreamingResponse(
+        voice.stream(body.text, body.language),
+        media_type="audio/L16",
+        headers={"X-Sample-Rate": str(TTS_RATE), "X-Voice": voice.name},
+    )

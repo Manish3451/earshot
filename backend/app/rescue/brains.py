@@ -261,6 +261,11 @@ class KeywordBrain:
         ok = {n for n, e in did.items() if e.result.get("ok")}
         say = lambda key, **kw: (T[key][lang].format(brand="Earshot Delivery", **kw), None)  # noqa: E731
         act = lambda name, **args: ("", (name, args))  # noqa: E731
+        # Did we already ask for THIS stage in this turn? (Checking "any set_stage" was a bug: "haan, kal shaam"
+        # verifies AND asks for a slot in one sentence, so set_stage(EXPLAIN) blocked set_stage(CONFIRM).)
+        tried_stage = lambda st: any(  # noqa: E731
+            e.name == "set_stage" and e.args.get("stage") == st for e in call.turn_events
+        )
 
         # After escalating, the only thing left is to say goodbye.
         if "escalate" in ok:
@@ -313,13 +318,16 @@ class KeywordBrain:
 
         # The customer said yes to an offered slot: book, pass the note, close.
         offer = s.get("offer")
-        if call.stage == "CONFIRM" and offer and has(text, YES):
+        # A yes counts only for an offer made in an EARLIER turn: in "haan, kal shaam bhejo" the haan answers
+        # "is this Rahul?", not "shall I book 5-7?" (which hasn't been asked yet).
+        offered_before = offer is not None and s.get("offer_turn", call.turns) < call.turns
+        if call.stage == "CONFIRM" and offered_before and has(text, YES):
             if "reschedule" not in did:
                 return act("reschedule", slot_id=offer["id"])
             if "reschedule" in ok:
                 if s.get("note") and "notify_driver" not in did:
                     return act("notify_driver", message=s["note"])
-                if call.stage != "CLOSE" and "set_stage" not in ok:
+                if call.stage != "CLOSE" and not tried_stage("CLOSE"):
                     return act("set_stage", stage="CLOSE")
             # booking failed (e.g. the slot filled up meanwhile): fall through and offer again
 
@@ -353,12 +361,12 @@ class KeywordBrain:
             if match is None and "hour" not in want and slots:
                 match = slots[0]
             if match is None:
-                if call.stage != "RESOLVE" and "set_stage" not in did:
+                if call.stage != "RESOLVE" and not tried_stage("RESOLVE"):
                     return act("set_stage", stage="RESOLVE")
                 options = ", ".join(f"{_hr(x['start_hr'])}-{_hr(x['end_hr'])}" for x in slots) or "-"
                 return say("full", day=DAY_WORD[want["day"]][lang], options=options)
-            s["offer"] = match
-            if call.stage != "CONFIRM" and "set_stage" not in did:
+            s["offer"], s["offer_turn"] = match, call.turns
+            if call.stage != "CONFIRM" and not tried_stage("CONFIRM"):
                 return act("set_stage", stage="CONFIRM")
             return say("offer", day=DAY_WORD[want["day"]][lang], start=_hr(match["start_hr"]), end=_hr(match["end_hr"]))
 

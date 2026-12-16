@@ -3,7 +3,11 @@ name = "earshot"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "pydantic-settings==2.16.4", "httpx==0.29.0", 
+  "fastapi==0.168.1",
+  "uvicorn[standard]==0.57.0",
+  "pydantic-settings==2.16.4",
+  "httpx==0.29.0",
+  "numpy>=2.5.5",
 ]
 
 [dependency-groups]
