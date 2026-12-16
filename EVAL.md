@@ -42,3 +42,20 @@ Not re-measured after these fixes yet.
 | Hinglish read by the Hindi Mac voice | 4.5 s | ~1.1 s | wrong, but the synthetic voice mispronounced the Roman text |
 
 Hindi is slower because the model writes the transcript token by token, and Devanagari takes more tokens. On a laptop, transcribing alone uses more than the 1 s budget, so latency is measured on a RunPod GPU in M3.
+
+## 7. Speech on a RunPod GPU (2026-12-16)
+RTX 4090 (24 GB), driver 595 (CUDA 13.2), Maya Transcribe in bf16 + Maya 2 Native (voice Nivedita), both resident: 11.7 GB of GPU memory. Same **synthetic** clips as section 6. Median of 4 warm runs (first run dropped). Script: `measure.py` run on the pod, then from the Mac through an SSH tunnel.
+
+| | on the pod | from the Mac (tunnel) | Mac M4 (section 6) |
+|---|---|---|---|
+| Transcribe, English 4.5 s | 571 ms | 1,100 ms | ~550 ms |
+| Transcribe, Hindi 3.7 s | 1,679 ms | 2,293 ms | ~1,500 ms |
+| Transcribe, Hinglish 4.5 s | 1,286 ms | 1,837 ms | ~1,100 ms |
+| Maya 2 first audio (hi / hinglish / en) | 32 / 33 / 30 ms | 246 / 250 / 273 ms | n/a (Linux + NVIDIA only) |
+| Maya 2 whole sentence (~4.5 s of audio) | 680–825 ms | 1,030–1,110 ms | |
+
+Ping Mac → pod: 198 ms min, 243 ms average.
+
+- **Voice is solved:** 30 ms to first audio, and a 4.5 s sentence is made in under 1 s (about 6× faster than real time).
+- **Hearing is not:** the GPU transcribes no faster than the M4. The time grows with the number of tokens written (Hindi > English), which points at the token-by-token `generate` loop (per-step overhead), not raw GPU power. That is the next thing to fix: faster decoding (static KV cache + torch.compile, or a vLLM server), or streaming recognition.
+- **Distance costs ~250 ms per round trip.** In production the app server runs next to the GPU, and only the caller's audio crosses the distance once.
