@@ -53,6 +53,7 @@ export default function Rescue() {
   prefs.current.handsFree = handsFree;
   const rec = useRef<ReturnType<typeof makeRecognition>>(null);
   const listenRef = useRef<() => void>(() => {});
+  const micBusy = useRef(false); // true from mic start until it really ends: the re-entry guard
 
   useEffect(() => {
     api<Shipment[]>("/api/rescue/shipments").then(setShipments, (e: Error) => setError(e.message));
@@ -71,7 +72,7 @@ export default function Rescue() {
       setWaiting(false);
       // When the agent has finished talking, open the mic (hands-free). The ref holds the newest listen().
       const next = () => {
-        if (!t.done && prefs.current.handsFree) listenRef.current();
+        if (!t.done && prefs.current.handsFree && !micBusy.current) listenRef.current();
       };
       if (prefs.current.sound) speak(t.say, prefs.current.lang, undefined, next);
       else next();
@@ -144,16 +145,28 @@ export default function Rescue() {
     }
   };
 
+  // Chrome's error codes, in words you can act on.
+  const MIC_ERRORS: Record<string, string> = {
+    "not-allowed": "Microphone blocked. Click the icon left of the address bar, allow the microphone, then press speak.",
+    "service-not-allowed": "This browser won't run speech recognition here. Use Chrome on http://localhost:8000, or type.",
+    "audio-capture": "No microphone found. Plug one in (or check System Settings → Privacy → Microphone), or type.",
+    network: "Speech recognition needs the internet: Chrome sends audio to Google to turn it into text. Brave and some Chromium browsers block this; use Chrome, or type.",
+    "language-not-supported": "This browser can't recognise this language. Type instead.",
+  };
+
   const listen = () => {
+    // One recognizer at a time. Without this guard, stopping the agent's voice (below) fires its "ended"
+    // event, which opens the mic AGAIN, and two recognizers fight over the microphone.
+    if (micBusy.current) return;
     setError(null);
     const r = makeRecognition();
     if (!r) {
       setError("This browser has no speech recognition (Chrome and Edge do). You can type instead.");
       return;
     }
-    rec.current?.stop();
+    micBusy.current = true;
     rec.current = r;
-    stopSpeaking();
+    stopSpeaking(); // safe now: the "ended" event it triggers finds micBusy set and does nothing
     r.lang = prefs.current.lang;
     r.interimResults = false;
     r.continuous = false;
@@ -162,13 +175,22 @@ export default function Rescue() {
       if (results[results.length - 1].isFinal) say(results.map((x) => x[0].transcript).join(""));
     };
     r.onerror = (ev) => {
-      // "no-speech" = you stayed quiet for a few seconds: not an error, just press speak (or type) when ready.
+      // "no-speech": you were quiet for a few seconds. "aborted": we stopped it ourselves. Neither is a problem.
       if (ev.error === "no-speech" || ev.error === "aborted") return;
-      setError(ev.error === "not-allowed" ? "Microphone permission was refused." : `Speech recognition stopped: ${ev.error}.`);
+      setError(MIC_ERRORS[ev.error] ?? `Speech recognition stopped (${ev.error}). Press speak to try again, or type.`);
     };
-    r.onend = () => setListening(false);
-    r.start();
-    setListening(true);
+    r.onend = () => {
+      if (rec.current !== r) return; // an older recognizer finishing late must not touch the new one's state
+      micBusy.current = false;
+      setListening(false);
+    };
+    try {
+      r.start();
+      setListening(true);
+    } catch (e) {
+      micBusy.current = false;
+      setError(`Could not start the microphone: ${(e as Error).message}. Press speak again, or type.`);
+    }
   };
   listenRef.current = listen;
 
