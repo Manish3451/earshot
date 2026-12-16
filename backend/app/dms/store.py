@@ -48,13 +48,28 @@ def seed(conn: sqlite3.Connection, today: date | None = None) -> None:
             "INSERT INTO shipments (awb, customer_id, driver_id, address, landmark, pincode, cod_amount, status,"
             " failure_reason) VALUES (?, ?, ?, ?, ?, ?, ?, 'FAILED_ATTEMPT', ?)",
             [
-                ("AWB1001", 1, 1, "Flat 302, B-wing, Green Park Society, Andheri East", None, "400069", 0,
-                 "customer_unavailable"),
+                (
+                    "AWB1001",
+                    1,
+                    1,
+                    "Flat 302, B-wing, Green Park Society, Andheri East",
+                    None,
+                    "400069",
+                    0,
+                    "customer_unavailable",
+                ),
                 ("AWB1002", 2, 2, "Gali no. 4, near the temple", None, "110092", 1499, "address_unclear"),
-                ("AWB1003", 3, 1, "12 MG Road, 3rd floor", "Opposite Metro pillar 41", "560001", 2999,
-                 "cod_refused"),
-                ("AWB1004", 1, 1, "Flat 302, B-wing, Green Park Society, Andheri East", None, "400069", 799,
-                 "customer_unavailable"),
+                ("AWB1003", 3, 1, "12 MG Road, 3rd floor", "Opposite Metro pillar 41", "560001", 2999, "cod_refused"),
+                (
+                    "AWB1004",
+                    1,
+                    1,
+                    "Flat 302, B-wing, Green Park Society, Andheri East",
+                    None,
+                    "400069",
+                    799,
+                    "customer_unavailable",
+                ),
                 ("AWB1005", 2, 2, "House 18, Sector 9", None, "110092", 0, "phone_unreachable"),
             ],
         )
@@ -67,6 +82,4 @@ def seed(conn: sqlite3.Connection, today: date | None = None) -> None:
                 for start, end in ((10, 12), (14, 16), (17, 19)):
                     capacity = 1 if (offset, pincode, start) == (1, "400069", 10) else 20
                     rows.append((pincode, day, start, end, capacity))
-        conn.executemany(
-            "INSERT INTO slots (pincode, day, start_hr, end_hr, capacity) VALUES (?, ?, ?, ?, ?)", rows
-        )
+        conn.executemany("INSERT INTO slots (pincode, day, start_hr, end_hr, capacity) VALUES (?, ?, ?, ?, ?)", rows)

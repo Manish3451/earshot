@@ -1,0 +1,216 @@
+"""One rescue call: the "supervisor" loop around whichever brain does the thinking.
+
+Every customer utterance becomes one TURN:
+
+    customer says something
+        │
+        ▼
+    ┌─► brain.think(call) ──► wants tools? ──yes──► toolbox.run(...) each ──┐
+    │                              │                                         │
+    │                              no                                        │
+    │                              ▼                                         │
+    │                       say the text, turn ends                          │
+    └────────────────── results go back into messages ◄──────────────────────┘
+                         (at most MAX_STEPS rounds, then hand over to a human)
+
+The brain is swappable (a real LLM, or the free keyword baseline in brains.py). The loop,
+the tools and the rules stay the same, so the eval compares brains fairly.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Protocol
+
+from app.core.llm import LLMResult
+from app.dms.tools import DMS
+from app.rescue.toolbox import Toolbox, ToolEvent
+
+MAX_STEPS = 6  # think→tools rounds per turn; a loop that long means the model is stuck
+MAX_TURNS = 12  # customer turns per call before a human takes over
+OPENING = "[call connected: the customer picked up and said 'Hello?']"
+BRAND = "Earshot Delivery"
+
+LANGUAGE = {
+    "hinglish": "Hinglish in Roman script (e.g. 'Aapka parcel kal shaam aa jayega')",
+    "hi": "Hindi in Devanagari script",
+    "en": "simple Indian English",
+}
+REASON = {
+    "customer_unavailable": "nobody was available to receive it",
+    "address_unclear": "the driver could not find the address",
+    "cod_refused": "the cash-on-delivery payment was not made at the door",
+    "phone_unreachable": "the driver could not reach the customer by phone",
+}
+
+SYSTEM = """You are a phone agent for {brand}, calling a customer whose delivery failed today. You are SPEAKING on a
+phone call: 1 or 2 short sentences per reply, no lists, no markdown, no emoji. Speak {language}; if the customer
+switches language, switch with them. Say times the way people say them ("shaam 5 se 7").
+
+Today is {today} ({weekday}). Slots exist only for the next 3 days.
+
+Shipment (loaded before the call; do not read all of it out):
+{facts}
+
+Current stage: {stage}. Stages in order: VERIFY → EXPLAIN → DIAGNOSE → RESOLVE → CONFIRM → UPDATE → CLOSE.
+- VERIFY: greet and confirm you are speaking to {name}. Share NO order details before they confirm. If it is
+  someone else, apologise and escalate with reason wrong_person.
+- EXPLAIN / DIAGNOSE: say briefly why the delivery failed and find out what they want.
+- RESOLVE: use get_slots and offer at most 3 slots, or take a corrected address with a landmark
+  (update_address), or record a refusal (mark_refused). For a COD order, check they will pay at the door.
+- CONFIRM: get a clear yes to ONE exact slot before calling reschedule. If you offered one exact slot and the
+  customer said yes, that IS the confirmation: book it now, don't ask again.
+- UPDATE: after booking, pass any delivery instruction to the driver with notify_driver.
+- CLOSE: say a short thank-you, and call set_stage CLOSE.
+Call set_stage whenever the stage changes. Escalate (dispute, anger, a request beyond 3 days, repeated confusion)
+with a summary a human can act on, then tell the customer a person from the team will call them back.
+Never invent slots, prices or policies; use the tools. If a tool returns ok=false, read its error and adapt."""
+
+
+class Brain(Protocol):
+    name: str
+    simulated: bool  # True = not a language model (scripted or rule-based); the UI and results say so
+
+    async def think(self, call: RescueCall) -> LLMResult: ...
+
+
+@dataclass
+class TurnResult:
+    say: str
+    stage: str
+    tools: list[ToolEvent]
+    think_ms: list[float]  # one entry per brain call in this turn
+    total_ms: float
+    cost_usd: float
+    done: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "say": self.say,
+            "stage": self.stage,
+            "done": self.done,
+            "tools": [vars(t) for t in self.tools],
+            "think_ms": self.think_ms,
+            "total_ms": self.total_ms,
+            "cost_usd": self.cost_usd,
+            "llm_calls": len(self.think_ms),
+        }
+
+
+@dataclass
+class RescueCall:
+    dms: DMS
+    awb: str
+    brain: Brain
+    today: date = field(default_factory=date.today)
+    call_id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    scratch: dict[str, Any] = field(default_factory=dict)  # per-call notes for a rule-based brain
+    turns: int = 0
+
+    def __post_init__(self) -> None:
+        loaded = self.dms.get_shipment(self.awb)  # pre-fetch: the agent knows the case before "Hello?"
+        if not loaded["ok"]:
+            raise ValueError(loaded["error"])
+        self.toolbox = Toolbox(self.dms, loaded["shipment"], self.call_id)
+        self._turn_start = 0
+
+    # ---- what the brain can look at -----------------------------------------------
+
+    @property
+    def shipment(self) -> dict[str, Any]:
+        return self.toolbox.shipment
+
+    @property
+    def stage(self) -> str:
+        return self.toolbox.stage
+
+    @property
+    def done(self) -> bool:
+        return self.toolbox.finished
+
+    @property
+    def last_customer_text(self) -> str | None:
+        last = next((m["content"] for m in reversed(self.messages) if m["role"] == "user"), None)
+        return None if last == OPENING else last
+
+    @property
+    def turn_events(self) -> list[ToolEvent]:
+        """Tool calls made so far in the current turn."""
+        return self.toolbox.events[self._turn_start :]
+
+    def system_prompt(self) -> str:
+        s = self.shipment
+        facts = {
+            "awb": s["awb"],
+            "customer": s["customer_name"],
+            "address": s["address"],
+            "landmark": s["landmark"],
+            "pincode": s["pincode"],
+            "payment": f"cash on delivery, {s['cod_amount']} rupees" if s["cod_amount"] else "prepaid",
+            "why it failed": REASON.get(s["failure_reason"], s["failure_reason"]),
+            "driver": s["driver_name"],
+            "status": s["status"],
+        }
+        return SYSTEM.format(
+            brand=BRAND,
+            language=LANGUAGE.get(s["language"], LANGUAGE["en"]),
+            today=self.today.isoformat(),
+            weekday=self.today.strftime("%A"),
+            facts=json.dumps(facts, ensure_ascii=False, indent=1),
+            stage=self.stage,
+            name=s["customer_name"],
+        )
+
+    # ---- the loop -------------------------------------------------------------------
+
+    async def turn(self, customer_text: str | None = None) -> TurnResult:
+        """One customer utterance in, one agent reply out. None = the call just connected."""
+        start = time.perf_counter()
+        self.turns += 1
+        self._turn_start = len(self.toolbox.events)
+        self.messages.append({"role": "user", "content": customer_text if customer_text else OPENING})
+        think_ms: list[float] = []
+        cost = 0.0
+        say = ""
+        for _ in range(MAX_STEPS):
+            r = await self.brain.think(self)
+            think_ms.append(round(r.latency_ms, 1))
+            cost += r.cost_usd
+            self.messages.append(r.message or {"role": "assistant", "content": r.content})
+            if not r.tool_calls:
+                say = r.content.strip()
+                break
+            for tc in r.tool_calls:
+                result = self.toolbox.run(tc.name, tc.arguments)
+                self.messages.append(
+                    {"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, ensure_ascii=False)}
+                )
+        else:
+            say = self._hand_over("the agent got stuck in a loop of tool calls")
+        if not self.done and self.turns >= MAX_TURNS:
+            say = self._hand_over("the call ran too long without a result")
+        if not say:  # some models finish with tools and no words; never leave the line silent
+            say = "Dhanyavaad, aapka din shubh ho." if self.done else "Maaf kijiye, kya aap phir se bata sakte hain?"
+            self.messages.append({"role": "assistant", "content": say})
+        return TurnResult(
+            say=say,
+            stage=self.stage,
+            tools=self.turn_events,
+            think_ms=think_ms,
+            total_ms=round((time.perf_counter() - start) * 1000, 1),
+            cost_usd=cost,
+            done=self.done,
+        )
+
+    def _hand_over(self, why: str) -> str:
+        if not self.done:
+            history = " | ".join(m["content"] for m in self.messages if m["role"] == "user" and m["content"] != OPENING)
+            self.toolbox.run("escalate", {"reason": "other", "summary": f"{why}. Customer said: {history[-400:]}"})
+        say = "Main aapko hamari team se connect kar raha hoon, woh aapko jaldi call karenge."
+        self.messages.append({"role": "assistant", "content": say})
+        return say

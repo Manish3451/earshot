@@ -22,6 +22,42 @@ This is your study guide for the whole project, in the order you'll need it. Eac
 
 ---
 
+## Start here: read the code in this order (about 2 hours)
+
+All paths are inside `projects/05-earshot/` on the `rescue` branch (`git switch rescue`).
+
+| # | file | what to look for | time |
+|---|---|---|---|
+| 1 | `backend/app/dms/schema.sql` | the 7 tables; `CHECK (booked <= capacity)`; the `bookings` table holds idempotency keys | 10 min |
+| 2 | `backend/app/dms/tools.py` | `reschedule`: the "key seen before?" check at the top; errors returned as `{"ok": False}`, never raised | 20 min |
+| 3 | `backend/tests/test_dms_tools.py` | `test_same_key_twice_books_only_once` | 10 min |
+| 4 | `backend/app/rescue/toolbox.py` | `TOOL_SPECS` (what the LLM sees) vs `_dispatch` (what really runs); the 3 rules | 20 min |
+| 5 | `backend/app/rescue/agent.py` | the `turn()` loop: think → tools → results back → reply; `MAX_STEPS`; `_hand_over` | 25 min |
+| 6 | `backend/app/rescue/brains.py` | `LLMBrain.think` is 3 lines. `KeywordBrain` is 200: that difference is the point | 15 min |
+| 7 | `backend/eval/rescue_eval.py` | `score()` reads the database, not the words | 15 min |
+| 8 | `frontend/src/views/Rescue.tsx` | `handle()`: what happens for each WebSocket message type | 15 min |
+
+```
+ Rescue.tsx ──WebSocket──► rescue_routes.py ──► agent.py (RescueCall.turn)
+                                                   │ brain.think()  ──► brains.py
+                                                   │ toolbox.run()  ──► toolbox.py ──► dms/tools.py ──► SQLite
+                                                   ▼
+                                    reply + tool log + DMS snapshot back to the browser
+```
+
+**Break one thing on purpose:** in `toolbox.py`, delete the "Rule 1" check (`if name in WRITE_TOOLS and self.stage == "VERIFY"`). Run `uv run pytest tests/test_rescue_agent.py`. Which test fails, and what would that bug mean on a real call with the wrong person on the line? Undo with `git checkout backend/app/rescue/toolbox.py`.
+
+## What building this taught (real findings, not theory)
+
+1. **A baseline that scores 100% can be worthless.** The keyword rules scored 10/10 on lines written alongside them, and 2/10 on the same situations in new words. Always test on wording the system has never seen. This is overfitting, the same idea as train/test splits in ML.
+2. **The dangerous misses are the quiet ones.** The baseline didn't crash on "Yahan koi Sunita nahi rehti" (a wrong number in new words). It carried on talking. That's why the scorecard has an "escalation right" column of its own.
+3. **Score the result, not the words.** A live LLM saved a Hindi landmark in Roman letters ("Shiv mandir ke peeche"). That's correct, but a scorer matching only "मंदिर" would have marked it wrong. The scorer is code too, and it can have bugs.
+4. **LLMs over-confirm.** Asked "book kar doon?", the customer said "हाँ", and the model asked *again* with a long recap. On a phone call that's 5–10 wasted seconds. The prompt now says a yes to one exact slot is the confirmation.
+5. **Rules that must never break go in code, not in the prompt.** "Don't change anything before verifying the person" is a prompt line *and* a code check. The prompt makes it likely; the code makes it certain.
+6. **A key in `.env` means real money.** The server picked the paid model just because a key existed. Now `RESCUE_BRAIN=keyword` is the default, and paid runs are something you choose on purpose.
+
+---
+
 ## 1. Tool calling and agent states (sprint 1, day 1)
 
 **Why here:** the agent never touches the database itself. The LLM *asks* for a tool (`reschedule(...)`), your code runs it, and the result goes back to the LLM. A fixed list of states (VERIFY → … → CLOSE) keeps a free-form chat on track and makes each step testable.
@@ -153,4 +189,4 @@ Key words: **ICE / STUN / TURN** (how two machines find a path through routers),
 Step 10 (evals), 11 (databases), 14 (agents and tool use), 16 (testing), 18 (async, queues). From the concepts list: *Agent loop + tool calling*, *Queues, retries, idempotency*, *Redis streams*, *asyncio + WebSockets + streaming*, *Observability*.
 
 ## Tiny exercise (after sprint 1, day 1)
-Open `backend/app/dms/tools.py`, delete the idempotency check in `reschedule`, and run `uv run pytest`. Which test fails, and what would that bug have cost a real customer?
+In `projects/05-earshot/backend`, open `app/dms/tools.py`, delete the idempotency check at the top of `reschedule`, and run `uv run pytest tests/test_dms_tools.py`. Which test fails, and what would that bug have cost a real customer?

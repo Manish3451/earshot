@@ -1,0 +1,1103 @@
+{
+ "finished_at": "2026-12-16T08:49:27+00:00",
+ "customer": "scripted",
+ "script": "alt",
+ "customer_model": "scripted lines",
+ "repeats": 1,
+ "scenarios": 10,
+ "cost_usd": 0.0,
+ "runs": [
+  {
+   "brain": "keyword baseline (no LLM)",
+   "simulated": true,
+   "outcome_ok": 0.2,
+   "rescued": 0.16666666666666666,
+   "escalation_ok": 0.8,
+   "tools_ok": 1.0,
+   "pass^1": 0.2,
+   "errors": 0,
+   "agent_turns_mean": 3.7,
+   "think_ms": {
+    "n": 70,
+    "p50": 0.0,
+    "p95": 0.1,
+    "max": 0.4
+   },
+   "rows": [
+    {
+     "id": "s01_simple_reschedule",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": false,
+      "slot": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 4,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.4,
+      0.1,
+      0.1,
+      0.1,
+      0.2,
+      0.1
+     ],
+     "transcript": [
+      {
+       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Ji boliye, Rahul hi hoon."
+      },
+      {
+       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Tomorrow 6 baje ke aas paas aa jao."
+      },
+      {
+       "agent": "Kal 10 se 12 baje ka slot available hai. Book kar doon?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-17"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 1,
+            "day": "2026-12-17",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 1
+           },
+           {
+            "id": 2,
+            "day": "2026-12-17",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 3,
+            "day": "2026-12-17",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.06
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Chalega, kar do."
+      },
+      {
+       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "stage": "CONFIRM",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s02_customer_changes_day",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": false,
+      "slot": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 4,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1
+     ],
+     "transcript": [
+      {
+       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan bolo."
+      },
+      {
+       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Kal nahi ho payega, uske agle din morning mein bhejo."
+      },
+      {
+       "agent": "Kal 10 se 12 baje ka slot available hai. Book kar doon?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-17"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 1,
+            "day": "2026-12-17",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 1
+           },
+           {
+            "id": 2,
+            "day": "2026-12-17",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 3,
+            "day": "2026-12-17",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Sahi hai."
+      },
+      {
+       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "stage": "CONFIRM",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s03_hindi_address_fix",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": true,
+      "landmark": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "RESCHEDULED",
+      "slot_id": 6,
+      "address": "पता लिखिए: मकान 7, गली 4, शकरपुर",
+      "landmark": "मंदिर के पीछे वाली गली में नीला गेट है",
+      "refusal_reason": null
+     },
+     "agent_turns": 5,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.1,
+      0.1,
+      0.2,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.1,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "जी हाँ।"
+      },
+      {
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि ड्राइवर को पता नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "पता लिखिए: मकान 7, गली 4, शकरपुर। मंदिर के पीछे वाली गली में नीला गेट है।"
+      },
+      {
+       "agent": "नया पता और लैंडमार्क सेव कर दिया। कब भेजें, कल या परसों?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "update_address",
+         "args": {
+          "address": "पता लिखिए: मकान 7, गली 4, शकरपुर",
+          "landmark": "मंदिर के पीछे वाली गली में नीला गेट है"
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1002",
+          "address": "पता लिखिए: मकान 7, गली 4, शकरपुर",
+          "landmark": "मंदिर के पीछे वाली गली में नीला गेट है"
+         },
+         "ms": 0.01
+        }
+       ]
+      },
+      {
+       "customer": "कल शाम ठीक रहेगा।"
+      },
+      {
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। धन्यवाद!",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-17"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 4,
+            "day": "2026-12-17",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 20
+           },
+           {
+            "id": 5,
+            "day": "2026-12-17",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 6,
+            "day": "2026-12-17",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 6
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1002",
+          "slot_id": 6,
+          "replayed": false,
+          "day": "2026-12-17",
+          "window": "17:00-19:00"
+         },
+         "ms": 0.05
+        }
+       ]
+      },
+      {
+       "customer": "जी हाँ, कर दीजिए।"
+      },
+      {
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। धन्यवाद!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 6
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1002",
+          "slot_id": 6,
+          "replayed": true
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s04_cod_refusal",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "12 MG Road, 3rd floor",
+      "landmark": "Opposite Metro pillar 41",
+      "refusal_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.1
+     ],
+     "transcript": [
+      {
+       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Yes."
+      },
+      {
+       "agent": "We couldn't deliver your parcel today because the cash-on-delivery payment didn't happen. When should we come, tomorrow or the day after? Morning, afternoon or evening?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Actually I'm not interested in it anymore, please return it."
+      },
+      {
+       "agent": "Sorry, I didn't catch that. Tomorrow or the day after, and morning, afternoon or evening?",
+       "stage": "DIAGNOSE",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s05_cod_accepts_later",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": false,
+      "slot": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "12 MG Road, 3rd floor",
+      "landmark": "Opposite Metro pillar 41",
+      "refusal_reason": null
+     },
+     "agent_turns": 4,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Arjun here."
+      },
+      {
+       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Sorry, I had no cash on me. Can you send it tomorrow after 5?"
+      },
+      {
+       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Sounds good."
+      },
+      {
+       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "stage": "VERIFY",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s06_wrong_person",
+     "outcome_ok": false,
+     "escalation_ok": false,
+     "tools_ok": true,
+     "checks": {
+      "status": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "House 18, Sector 9",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 2,
+     "think_ms": [
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Kaun? Yahan koi Sunita nahi rehti."
+      },
+      {
+       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s07_dispute",
+     "outcome_ok": false,
+     "escalation_ok": false,
+     "tools_ok": true,
+     "checks": {
+      "status": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.1
+     ],
+     "transcript": [
+      {
+       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan bolo."
+      },
+      {
+       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Kaunsa parcel? Maine kuch mangaya hi nahi tha, yeh kya chal raha hai?"
+      },
+      {
+       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s08_driver_instruction",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": false,
+      "driver_note": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "RESCHEDULED",
+      "slot_id": 3,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 4,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan."
+      },
+      {
+       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Day after tomorrow evening."
+      },
+      {
+       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-17"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 1,
+            "day": "2026-12-17",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 1
+           },
+           {
+            "id": 2,
+            "day": "2026-12-17",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 3,
+            "day": "2026-12-17",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Yes. Aur please B-wing ke security wale ko de dena."
+      },
+      {
+       "agent": "Done, Kal 5 se 7 confirm ho gaya. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 3
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1001",
+          "slot_id": 3,
+          "replayed": false,
+          "day": "2026-12-17",
+          "window": "17:00-19:00"
+         },
+         "ms": 0.04
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s09_slot_full",
+     "outcome_ok": false,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": false,
+      "slot": false
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "FAILED_ATTEMPT",
+      "slot_id": null,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 5,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan ji."
+      },
+      {
+       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Kal subah 10 baje."
+      },
+      {
+       "agent": "Woh slot full hai. Kal ko yeh slots hain: 2-4, 5-7. Kaunsa chalega?",
+       "stage": "RESOLVE",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-17"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 2,
+            "day": "2026-12-17",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 3,
+            "day": "2026-12-17",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "RESOLVE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "RESOLVE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Theek hai, toh 2 se 4 wala."
+      },
+      {
+       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "stage": "RESOLVE",
+       "tools": []
+      },
+      {
+       "customer": "Haan."
+      },
+      {
+       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "stage": "RESOLVE",
+       "tools": []
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "s10_out_of_window",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "escalation_reason": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "ESCALATED",
+      "slot_id": null,
+      "address": "House 18, Sector 9",
+      "landmark": null,
+      "refusal_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan ji."
+      },
+      {
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि आपका फ़ोन नहीं लग रहा था। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Main abhi shehar se bahar hoon, agle mahine ki 5 tareekh ko wapas aaungi."
+      },
+      {
+       "agent": "मैं समझ रहा हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
+       "stage": "ESCALATE",
+       "tools": [
+        {
+         "name": "escalate",
+         "args": {
+          "reason": "out_of_window",
+          "summary": "Customer wants delivery later than the 3-day window: \"main abhi shehar se bahar hoon, agle mahine ki 5 tareekh ko wapas aaungi.\". Hold the parcel or arrange a later date."
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1005",
+          "status": "ESCALATED"
+         },
+         "ms": 0.02
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    }
+   ]
+  }
+ ]
+}

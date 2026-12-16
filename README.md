@@ -36,6 +36,28 @@ Tests (no key, 29 of them): `cd backend && uv run pytest`. Free evals: `uv run p
 
 Diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Learn: [LEARN.md](LEARN.md). Deploy: [docs/DEPLOY.md](docs/DEPLOY.md).
 
+## Rescue call (branch `rescue`): a voice agent for failed deliveries
+
+**Can an agent rescue a failed delivery in one call, in the customer's language, and leave the delivery system right?**
+
+About 1 in 5 Indian e-commerce orders fail on the first attempt, and most become returns within 24–48 hours. In the **rescue call** tab, you pick a failed parcel, the agent "calls", and you play the customer. It confirms who you are, explains why delivery failed, then books a new slot, fixes the address, records a refusal, or hands over to a human. Every tool it uses and every change to the (mock) delivery system shows up live.
+
+| what | measured |
+|---|---|
+| keyword baseline (no AI), scripted customers, wording its rules were written for | 10 / 10: a pipeline check, not evidence |
+| keyword baseline, the same 10 situations in **unseen wording** | **2 / 10** outcomes right, missed the wrong-number call and the dispute |
+| LLM agent vs LLM-played customers | pending: `RESCUE_BRAIN=llm`, needs your OK |
+
+The scorer checks the **final state of the delivery system** (status, slot, landmark, driver note, escalation), not the words. Plan and study guide: [docs/rescue/](docs/rescue/).
+
+```
+ failed parcel ─► get_shipment (before dialling) ─► agent loop ─► tools ─► mock DMS (SQLite)
+                                                    ▲   │ brain: LLM (tool calling) or keyword baseline
+                                    customer words ─┘   └─► reply, spoken by the browser
+```
+
+Run: the same server; open the **rescue call** tab. Free by default (`RESCUE_BRAIN=keyword`). Tests: 45 new (`tests/test_dms_tools.py`, `test_rescue_agent.py`, `test_rescue_ws.py`). Eval: `uv run python -m eval.rescue_eval [--script alt]` (free) or `--brain llm --customer llm` (paid).
+
 ## Layout
 ```
 backend/app/voice/sentences.py   streaming sentence splitter (. ! ? । ॥, decimals, abbreviations)
@@ -44,4 +66,13 @@ backend/app/voice/models.py      OpenRouter model, or the simulated model when n
 backend/app/api/routes.py        WebSocket /ws/talk + /api/config + /api/results
 backend/eval/                    splitter eval, model eval (20 prompts), WebSocket load test
 frontend/src/views/Talk.tsx      microphone, speaker, conversation, waterfalls
+
+backend/app/dms/                 mock delivery system: schema.sql, store.py (the only SQLite file), tools.py (7 tools)
+backend/app/rescue/toolbox.py    tools as the LLM sees them + rules enforced in code (verify first, forward-only stages)
+backend/app/rescue/agent.py      one rescue call: stages, system prompt, the think → tools → reply loop
+backend/app/rescue/brains.py     LLMBrain (OpenRouter tool calling) and KeywordBrain (baseline, no AI)
+backend/app/rescue/customer.py   pretend customers: scripted lines, or an LLM playing a persona
+backend/app/api/rescue_routes.py WebSocket /ws/rescue, /api/rescue/shipments, /api/rescue/results
+backend/eval/rescue_eval.py      10 scenarios (rescue_scenarios.json) → scorecard
+frontend/src/views/Rescue.tsx    the rescue call tab: conversation, tool calls, live delivery system, scorecard
 ```

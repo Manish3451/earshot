@@ -62,3 +62,26 @@ flowchart LR
 - **Sentences, not words:** speech engines need a phrase to sound natural; a sentence is the smallest piece that sounds right.
 - **Monotonic clocks** (`time.perf_counter`, `performance.now`): wall-clock time can jump; durations must not.
 - **Limits:** 500 characters per message, 60 turns per connection, a per-process spending cap.
+
+## Rescue agent (branch `rescue`)
+
+```mermaid
+flowchart LR
+  UI[Rescue tab] <-->|WebSocket /ws/rescue| R[rescue_routes]
+  R --> C[RescueCall: one per call]
+  C -->|think| B{RESCUE_BRAIN}
+  B -->|llm| L[LLMBrain: OpenRouter + tool specs]
+  B -->|keyword, default| K[KeywordBrain: rules, no AI]
+  C -->|tool calls| T[Toolbox: rules in code]
+  T --> D[(mock DMS, SQLite, fresh per connection)]
+```
+
+One turn: the customer's words go into `messages`; the brain either answers (turn ends) or asks for tools; the toolbox runs them and their results go back into `messages`; at most 6 rounds, then a human takes over.
+
+```
+ VERIFY → EXPLAIN → DIAGNOSE → RESOLVE → CONFIRM → UPDATE → CLOSE        any stage → ESCALATE
+```
+
+Rules enforced in code, whatever the model asks: no write before VERIFY is passed; stages only move forward; no CLOSE until something was booked, fixed, refused or escalated; the AWB, driver id and idempotency key are filled in by code, never by the model.
+
+Why plain Python and not LangGraph: one straight path with one exit, and every layer between the customer and the model adds latency. LangGraph fits the slower after-call workflow (escalation → human decision → retry tomorrow) later.

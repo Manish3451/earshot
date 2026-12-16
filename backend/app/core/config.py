@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # Hard stop for one process (an eval run or the server): never spend more than this.
     llm_max_cost_usd: float = 2.0
 
+    # Rescue agent brain: "keyword" (free, no AI), "llm" (paid calls), or "auto" (llm if a key is set).
+    rescue_brain: str = "keyword"
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
     @property

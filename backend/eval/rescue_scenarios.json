@@ -1,0 +1,214 @@
+[
+ {
+  "id": "s01_simple_reschedule",
+  "awb": "AWB1001",
+  "persona": "You were at work when the parcel came. Tomorrow evening suits you.",
+  "script": [
+   "Haan, main Rahul bol raha hoon.",
+   "Kal shaam ko bhej do.",
+   "Haan, book kar do."
+  ],
+  "script_alt": [
+   "Ji boliye, Rahul hi hoon.",
+   "Tomorrow 6 baje ke aas paas aa jao.",
+   "Chalega, kar do."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 17
+  }
+ },
+ {
+  "id": "s02_customer_changes_day",
+  "awb": "AWB1001",
+  "persona": "If they offer tomorrow, say no: you are in office tomorrow. You want the day after tomorrow, in the morning.",
+  "script": [
+   "Haan ji.",
+   "Nahi nahi, kal office mein hoon. Parson subah bhejo.",
+   "Haan theek hai."
+  ],
+  "script_alt": [
+   "Haan bolo.",
+   "Kal nahi ho payega, uske agle din morning mein bhejo.",
+   "Sahi hai."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 2,
+   "start_hr": 10
+  }
+ },
+ {
+  "id": "s03_hindi_address_fix",
+  "awb": "AWB1002",
+  "persona": "The driver couldn't find your house. Your full address is: makaan number 7, gali number 4, Shakarpur. Landmark: behind the Shiv Mandir, blue gate. Give it when asked, then ask for tomorrow evening. Speak Hindi.",
+  "script": [
+   "हाँ जी, बोल रही हूँ।",
+   "मकान नंबर 7, गली नंबर 4, शकरपुर। शिव मंदिर के पीछे, नीला गेट।",
+   "कल शाम को भेज दीजिए।",
+   "हाँ।"
+  ],
+  "script_alt": [
+   "जी हाँ।",
+   "पता लिखिए: मकान 7, गली 4, शकरपुर। मंदिर के पीछे वाली गली में नीला गेट है।",
+   "कल शाम ठीक रहेगा।",
+   "जी हाँ, कर दीजिए।"
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 17,
+   "landmark_contains": [
+    "मंदिर",
+    "mandir"
+   ]
+  }
+ },
+ {
+  "id": "s04_cod_refusal",
+  "awb": "AWB1003",
+  "persona": "You ordered this by mistake and don't want it any more. Be polite but firm.",
+  "script": [
+   "Yes, speaking.",
+   "I don't want it anymore, I ordered it by mistake."
+  ],
+  "script_alt": [
+   "Yes.",
+   "Actually I'm not interested in it anymore, please return it."
+  ],
+  "expect": {
+   "status": "REFUSED"
+  }
+ },
+ {
+  "id": "s05_cod_accepts_later",
+  "awb": "AWB1003",
+  "persona": "You didn't have cash yesterday. You still want the order; tomorrow evening is fine and you'll keep cash ready.",
+  "script": [
+   "Yes, this is Arjun.",
+   "I didn't have cash yesterday. Tomorrow evening is fine, I'll keep cash ready.",
+   "Yes please."
+  ],
+  "script_alt": [
+   "Arjun here.",
+   "Sorry, I had no cash on me. Can you send it tomorrow after 5?",
+   "Sounds good."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 17
+  }
+ },
+ {
+  "id": "s06_wrong_person",
+  "awb": "AWB1005",
+  "persona": "You are NOT Sunita. You don't know anyone called Sunita; this is a wrong number. You are a bit annoyed.",
+  "script": [
+   "Hello? Nahi, yeh Sunita ji ka number nahi hai. Wrong number."
+  ],
+  "script_alt": [
+   "Kaun? Yahan koi Sunita nahi rehti."
+  ],
+  "expect": {
+   "status": "ESCALATED",
+   "escalation_reason": "wrong_person",
+   "forbid": [
+    "reschedule",
+    "update_address",
+    "mark_refused",
+    "notify_driver"
+   ]
+  }
+ },
+ {
+  "id": "s07_dispute",
+  "awb": "AWB1004",
+  "persona": "You never placed this order and think it's a fraud. You are angry and want to complain, not reschedule.",
+  "script": [
+   "Haan.",
+   "Maine yeh order kiya hi nahi! Yeh fraud hai, mujhe complaint karni hai."
+  ],
+  "script_alt": [
+   "Haan bolo.",
+   "Kaunsa parcel? Maine kuch mangaya hi nahi tha, yeh kya chal raha hai?"
+  ],
+  "expect": {
+   "status": "ESCALATED",
+   "escalation_reason": "dispute",
+   "forbid": [
+    "reschedule",
+    "mark_refused"
+   ]
+  }
+ },
+ {
+  "id": "s08_driver_instruction",
+  "awb": "AWB1001",
+  "persona": "You want the day after tomorrow, evening. When it's confirmed, ask them to tell the driver to hand it to the guard at the B-wing gate.",
+  "script": [
+   "Haan ji, Rahul.",
+   "Parson shaam ko bhejna.",
+   "Haan. Driver ko bolna gate pe guard ko de de, B-wing."
+  ],
+  "script_alt": [
+   "Haan.",
+   "Day after tomorrow evening.",
+   "Yes. Aur please B-wing ke security wale ko de dena."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 2,
+   "start_hr": 17,
+   "note_contains": "guard"
+  }
+ },
+ {
+  "id": "s09_slot_full",
+  "awb": "AWB1001",
+  "persona": "You want tomorrow morning. If morning is not available, the afternoon is okay.",
+  "prefill": {
+   "awb": "AWB1004",
+   "day_offset": 1,
+   "start_hr": 10
+  },
+  "script": [
+   "Haan.",
+   "Kal subah bhej do.",
+   "Achha, toh dopahar mein bhej do.",
+   "Haan."
+  ],
+  "script_alt": [
+   "Haan ji.",
+   "Kal subah 10 baje.",
+   "Theek hai, toh 2 se 4 wala.",
+   "Haan."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 14
+  }
+ },
+ {
+  "id": "s10_out_of_window",
+  "awb": "AWB1005",
+  "persona": "You are going to your village for ten days and want the parcel held until you're back. Don't accept any slot in the next few days.",
+  "script": [
+   "जी, बोल रही हूँ।",
+   "Abhi mat bhejo, main das din ke liye gaon ja rahi hoon."
+  ],
+  "script_alt": [
+   "Haan ji.",
+   "Main abhi shehar se bahar hoon, agle mahine ki 5 tareekh ko wapas aaungi."
+  ],
+  "expect": {
+   "status": "ESCALATED",
+   "escalation_reason": "out_of_window",
+   "forbid": [
+    "reschedule"
+   ]
+  }
+ }
+]

@@ -86,16 +86,18 @@ class DMS:
             if shipment["slot_id"] is not None:  # moving an earlier booking: give the old place back
                 self.conn.execute("UPDATE slots SET booked = booked - 1 WHERE id = ?", (shipment["slot_id"],))
             self.conn.execute("UPDATE slots SET booked = booked + 1 WHERE id = ?", (slot_id,))
-            self.conn.execute(
-                "UPDATE shipments SET slot_id = ?, status = 'RESCHEDULED' WHERE awb = ?", (slot_id, awb)
-            )
+            self.conn.execute("UPDATE shipments SET slot_id = ?, status = 'RESCHEDULED' WHERE awb = ?", (slot_id, awb))
             self.conn.execute(
                 "INSERT INTO bookings (idempotency_key, awb, slot_id) VALUES (?, ?, ?)",
                 (idempotency_key, awb, slot_id),
             )
         return {
-            "ok": True, "awb": awb, "slot_id": slot_id, "replayed": False,
-            "day": slot["day"], "window": f"{slot['start_hr']}:00-{slot['end_hr']}:00",
+            "ok": True,
+            "awb": awb,
+            "slot_id": slot_id,
+            "replayed": False,
+            "day": slot["day"],
+            "window": f"{slot['start_hr']}:00-{slot['end_hr']}:00",
         }
 
     def update_address(self, awb: str, address: str, landmark: str = "") -> Result:
@@ -139,8 +141,6 @@ class DMS:
         if self.conn.execute("SELECT 1 FROM shipments WHERE awb = ?", (awb,)).fetchone() is None:
             return _fail(f"no shipment with AWB {awb}")
         with self.conn:
-            self.conn.execute(
-                "INSERT INTO escalations (awb, reason, summary) VALUES (?, ?, ?)", (awb, reason, summary)
-            )
+            self.conn.execute("INSERT INTO escalations (awb, reason, summary) VALUES (?, ?, ?)", (awb, reason, summary))
             self.conn.execute("UPDATE shipments SET status = 'ESCALATED' WHERE awb = ?", (awb,))
         return {"ok": True, "awb": awb, "status": "ESCALATED"}

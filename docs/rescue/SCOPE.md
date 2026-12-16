@@ -1,4 +1,4 @@
-# Scope (filled before building)
+# Rescue scope (now part of Earshot, branch `rescue`)
 
 - **Problem:** about 1 in 5 Indian e-commerce orders fail on the first delivery attempt, and most of those turn into a return to origin (RTO) within 24–48 hours. Many could be saved by one quick call in the customer's language, but ops teams can't make those calls fast enough.
 - **Who it is for:** D2C brands, 3PLs and courier aggregators.
@@ -13,3 +13,8 @@
   - Day 2: LLM-played customer + 10 scenarios + scorecard (small paid run, ask first). Simple UI to watch a conversation and the DMS change.
   - Day 3: README, write-up, LEARN.md filled in.
 - **Next sprints:** S2 voice (Maya 2 on a RunPod GPU, Silero VAD, LiveKit WebRTC, barge-in, latency waterfall). S3 Supabase + Redis queue, simulated voice calls at scale, 3 LLMs compared, demo video, pitch.
+
+## Status (2026-12-16)
+- Done: mock DMS + 7 tools; agent loop with stages and code-enforced rules; LLM brain and keyword baseline; scripted and LLM customers; 10 scenarios + scorecard; WebSocket + rescue call tab; 74 tests in Earshot (29 old + 45 new).
+- Done means 1 and 2: met. Done means 3: met for the keyword baseline (free). The LLM run is pending your OK.
+- Moved here from `projects/06-rescue` (kept as an archive).

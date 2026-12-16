@@ -1,0 +1,366 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
+import { api } from "../lib/api";
+import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
+
+// One rescue call: pick a failed shipment, the agent calls, you play the customer.
+// Left: the conversation (with every tool the agent used). Right: the delivery system, live.
+
+type Shipment = { awb: string; customer_name: string; language: string; pincode: string; cod_amount: number; failure_reason: string };
+type ToolEvent = { name: string; args: Record<string, unknown>; result: { ok: boolean; error?: string; [k: string]: unknown }; ms: number };
+type AgentTurn = { say: string; stage: string; done: boolean; tools: ToolEvent[]; think_ms: number[]; total_ms: number; cost_usd: number; llm_calls: number };
+type Line = { who: "agent"; turn: AgentTurn } | { who: "customer"; text: string };
+type Dms = {
+  shipment: Shipment & { status: string; address: string; landmark: string | null; slot: { day: string; start_hr: number; end_hr: number } | null; refusal_reason: string | null };
+  notes: { message: string }[];
+  escalations: { reason: string; summary: string }[];
+};
+type Run = { brain: string; simulated: boolean; outcome_ok: number; rescued: number; escalation_ok: number; tools_ok: number; failed: string[]; think_ms: { p50: number | null; p95: number | null } };
+type Saved = { file: string; customer: string; customer_model: string; script: string | null; scenarios: number; repeats: number; cost_usd: number; finished_at: string; runs: Run[] };
+
+const STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"];
+const REASON: Record<string, string> = {
+  customer_unavailable: "nobody home",
+  address_unclear: "address unclear",
+  cod_refused: "COD not paid",
+  phone_unreachable: "phone unreachable",
+};
+const VOICE: Record<string, string> = { hi: "hi-IN", hinglish: "en-IN", en: "en-IN" };
+const hr = (h: number) => `${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}`;
+
+export default function Rescue() {
+  const [shipments, setShipments] = useState<Shipment[]>([]);
+  const [awb, setAwb] = useState("AWB1001");
+  const [brain, setBrain] = useState<{ name: string; simulated: boolean } | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [dms, setDms] = useState<Dms | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [listening, setListening] = useState(false);
+  const [sound, setSound] = useState(canSpeak());
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<"connecting" | "open" | "closed">("connecting");
+  const ws = useRef<WebSocket | null>(null);
+  const prefs = useRef({ sound, lang: "en-IN" });
+  prefs.current.sound = sound;
+
+  useEffect(() => {
+    api<Shipment[]>("/api/rescue/shipments").then(setShipments, (e: Error) => setError(e.message));
+  }, []);
+
+  const handle = useCallback((e: { type: string; [k: string]: unknown }) => {
+    if (e.type === "call") {
+      const s = e.shipment as Shipment;
+      setBrain({ name: e.brain as string, simulated: e.simulated as boolean });
+      prefs.current.lang = VOICE[s.language] ?? "en-IN";
+    } else if (e.type === "agent") {
+      const t = e.turn as AgentTurn;
+      setLines((ls) => [...ls, { who: "agent", turn: t }]);
+      setStage(t.stage);
+      setDone(t.done);
+      setWaiting(false);
+      if (prefs.current.sound) speak(t.say, prefs.current.lang);
+    } else if (e.type === "dms") {
+      setDms(e as unknown as Dms);
+    } else if (e.type === "error") {
+      setError(e.message as string);
+      setWaiting(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let retry = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/rescue`);
+      ws.current = sock;
+      setStatus("connecting");
+      sock.onopen = () => {
+        retry = 0;
+        setStatus("open");
+      };
+      sock.onmessage = (m) => handle(JSON.parse(m.data));
+      sock.onclose = () => {
+        setWaiting(false);
+        if (stopped) return;
+        setStatus("closed");
+        timer = setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      ws.current?.close();
+      stopSpeaking();
+    };
+  }, [handle]);
+
+  const sendJson = (msg: object) => {
+    if (ws.current?.readyState !== WebSocket.OPEN) {
+      setError("Not connected to the server yet; try again in a moment.");
+      return false;
+    }
+    ws.current.send(JSON.stringify(msg));
+    return true;
+  };
+
+  const startCall = () => {
+    stopSpeaking();
+    setError(null);
+    setLines([]);
+    setDms(null);
+    setStage("VERIFY");
+    setDone(false);
+    if (sendJson({ type: "start", awb })) setWaiting(true);
+  };
+
+  const say = (text: string) => {
+    const clean = text.trim();
+    if (!clean || waiting || done || !stage) return;
+    stopSpeaking(); // the customer talking over the agent: stop the agent's voice
+    setError(null);
+    if (sendJson({ type: "say", text: clean })) {
+      setLines((ls) => [...ls, { who: "customer", text: clean }]);
+      setWaiting(true);
+    }
+  };
+
+  const listen = () => {
+    setError(null);
+    const rec = makeRecognition();
+    if (!rec) {
+      setError("This browser has no speech recognition (Chrome and Edge do). You can type instead.");
+      return;
+    }
+    stopSpeaking();
+    rec.lang = prefs.current.lang;
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (ev) => {
+      const results = Array.from(ev.results);
+      if (results[results.length - 1].isFinal) say(results.map((r) => r[0].transcript).join(""));
+    };
+    rec.onerror = (ev) => setError(ev.error === "not-allowed" ? "Microphone permission was refused." : `Speech recognition stopped: ${ev.error}.`);
+    rec.onend = () => setListening(false);
+    rec.start();
+    setListening(true);
+  };
+
+  const inCall = stage !== null && !done;
+  const lastAgent = [...lines].reverse().find((l) => l.who === "agent") as { turn: AgentTurn } | undefined;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+        <Panel grid className="self-start">
+          <h1 className="text-[clamp(1.75rem,3vw,2.5rem)]">rescue a failed delivery</h1>
+          <p className="mt-2 max-w-[56ch] text-sm text-ink-2">
+            Pick a parcel that failed today. The agent calls; you play the customer. Every tool it uses, and every change to the delivery system, shows up as it happens.
+          </p>
+          {brain && (
+            <p className="mt-3 text-sm">
+              {brain.simulated ? <Tag tone="warn">{brain.name}: fixed rules, no AI (no API key on this server)</Tag> : <Tag tone="neutral">agent model {brain.name}</Tag>}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <Field label="failed shipment" htmlFor="awb">
+              <select id="awb" className="field w-72" value={awb} onChange={(e) => setAwb(e.target.value)} disabled={inCall}>
+                {shipments.map((s) => (
+                  <option key={s.awb} value={s.awb}>
+                    {s.awb} · {s.customer_name} · {REASON[s.failure_reason] ?? s.failure_reason}
+                    {s.cod_amount ? ` · COD ₹${s.cod_amount}` : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Button onClick={startCall} disabled={status !== "open" || waiting}>
+              {stage ? "call again" : "call customer"}
+            </Button>
+            <label className="flex min-h-10 items-center gap-2 text-sm text-ink-2">
+              <input type="checkbox" checked={sound} disabled={!canSpeak()} onChange={(e) => setSound(e.target.checked)} />
+              speak aloud
+            </label>
+          </div>
+
+          <ol className="mt-5 space-y-3" aria-label="conversation" aria-live="polite">
+            {lines.length === 0 && (
+              <Empty title="no call yet">
+                Try AWB1001 and say: <span className="readout">"Haan, main Rahul"</span>, then <span className="readout">"Kal shaam ko bhej do"</span>.
+              </Empty>
+            )}
+            {lines.map((l, i) =>
+              l.who === "customer" ? (
+                <li key={i} className="ml-auto max-w-[85%] rounded-[10px] border border-rule-2 bg-paper px-3 py-2 text-sm text-ink">
+                  <span className="mb-1 block text-xs text-muted">customer</span>
+                  {l.text}
+                </li>
+              ) : (
+                <li key={i} className="max-w-[92%] rounded-[10px] border border-rule bg-paper-3 px-3 py-2 text-sm">
+                  <span className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    agent <Tag tone="neutral">{l.turn.stage.toLowerCase()}</Tag>
+                    <span className="readout">
+                      {Math.round(l.turn.total_ms)} ms · {l.turn.llm_calls} {l.turn.llm_calls === 1 ? "step" : "steps"}
+                    </span>
+                  </span>
+                  {l.turn.tools.length > 0 && (
+                    <ul className="mb-2 space-y-1">
+                      {l.turn.tools.map((t, j) => (
+                        <li key={j} className="readout text-xs">
+                          <span className={t.result.ok ? "text-success" : "text-error"}>{t.result.ok ? "ok " : "no "}</span>
+                          {t.name}({Object.values(t.args).map(String).join(", ").slice(0, 60)})
+                          {!t.result.ok && <span className="text-muted"> · {t.result.error}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <span className="text-ink">{l.turn.say}</span>
+                </li>
+              ),
+            )}
+            {waiting && <li className="text-sm text-muted">agent is thinking</li>}
+          </ol>
+
+          {inCall && (
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={listen} disabled={listening || waiting || status !== "open"}>
+                  {listening ? "listening" : "speak"}
+                </Button>
+                <span className="text-xs text-muted">{status === "open" ? "connected" : "reconnecting"}</span>
+              </div>
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  say(draft);
+                  setDraft("");
+                }}
+              >
+                <label htmlFor="reply" className="sr-only">
+                  reply as the customer
+                </label>
+                <input id="reply" className="field" placeholder="or type as the customer" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} />
+                <Button type="submit" variant="secondary" disabled={waiting || !draft.trim()}>
+                  send
+                </Button>
+              </form>
+            </div>
+          )}
+          {done && <p className="mt-4 text-sm text-ink-2">Call ended at stage {stage?.toLowerCase()}. Pick another parcel or call again.</p>}
+          {error && (
+            <div className="mt-3">
+              <ErrorState error={error} />
+            </div>
+          )}
+        </Panel>
+
+        <div className="min-w-0 space-y-5">
+          <Panel title="call stage">
+            <ol className="flex flex-wrap gap-1" aria-label="stages">
+              {STAGES.map((s) => {
+                const here = stage === s;
+                const passed = stage !== null && stage !== "ESCALATE" && STAGES.indexOf(s) < STAGES.indexOf(stage);
+                return (
+                  <li key={s} className={`readout rounded-full border px-2 py-0.5 text-xs ${here ? "border-accent text-accent" : passed ? "border-rule-2 text-ink-2" : "border-rule text-muted"}`}>
+                    {s.toLowerCase()}
+                  </li>
+                );
+              })}
+              <li className={`readout rounded-full border px-2 py-0.5 text-xs ${stage === "ESCALATE" ? "border-accent text-accent" : "border-rule text-muted"}`}>escalate</li>
+            </ol>
+            {lastAgent && (
+              <p className="readout mt-3 text-xs text-muted">
+                last turn: thinking {lastAgent.turn.think_ms.map((m) => Math.round(m)).join(" + ")} ms{lastAgent.turn.cost_usd ? ` · $${lastAgent.turn.cost_usd.toFixed(5)}` : ""}
+              </p>
+            )}
+          </Panel>
+
+          <Panel title="delivery system, live">
+            {!dms ? (
+              <p className="text-sm text-muted">Starts when the call connects.</p>
+            ) : (
+              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+                <dt className="text-muted">status</dt>
+                <dd>
+                  <Tag tone={dms.shipment.status === "RESCHEDULED" ? "good" : dms.shipment.status === "FAILED_ATTEMPT" ? "neutral" : "warn"}>{dms.shipment.status.toLowerCase()}</Tag>
+                </dd>
+                <dt className="text-muted">new slot</dt>
+                <dd className="readout">{dms.shipment.slot ? `${dms.shipment.slot.day}, ${hr(dms.shipment.slot.start_hr)}–${hr(dms.shipment.slot.end_hr)}` : "-"}</dd>
+                <dt className="text-muted">address</dt>
+                <dd>{dms.shipment.address}</dd>
+                <dt className="text-muted">landmark</dt>
+                <dd>{dms.shipment.landmark ?? "-"}</dd>
+                {dms.shipment.refusal_reason && (
+                  <>
+                    <dt className="text-muted">refused because</dt>
+                    <dd>{dms.shipment.refusal_reason}</dd>
+                  </>
+                )}
+                <dt className="text-muted">driver notes</dt>
+                <dd>{dms.notes.length ? dms.notes.map((n, i) => <span key={i} className="block">{n.message}</span>) : "-"}</dd>
+                <dt className="text-muted">escalation</dt>
+                <dd>{dms.escalations.length ? dms.escalations.map((e, i) => <span key={i} className="block"><span className="readout">{e.reason}</span>: {e.summary}</span>) : "-"}</dd>
+              </dl>
+            )}
+          </Panel>
+        </div>
+      </div>
+      <Scorecard />
+    </div>
+  );
+}
+
+function Scorecard() {
+  const [saved, setSaved] = useState<Saved[] | null>(null);
+  useEffect(() => {
+    api<Saved[]>("/api/rescue/results").then(setSaved, () => setSaved([]));
+  }, []);
+  if (!saved?.length) return null;
+  const label = (s: Saved) => (s.customer === "llm" ? `LLM customers (${s.customer_model})` : s.script === "alt" ? "scripted, unseen wording" : "scripted, wording the rules were built on");
+  return (
+    <Panel title="scorecard: 10 failed deliveries, scored on the final state of the delivery system">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {saved.flatMap((s) =>
+          s.runs.map((r) => <Figure key={s.file + r.brain} label={`${r.brain.split("/").pop()} · ${label(s)}`} value={pct(r.outcome_ok, 0)} hint={`escalations right ${pct(r.escalation_ok, 0)}`} signal={!r.simulated} />),
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted">
+              {["agent", "customers", "outcome right", "rescued", "escalation right", "no forbidden writes", "think p50 / p95", "failed", "cost"].map((h) => (
+                <th key={h} className="pb-2 pr-3 font-normal">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {saved.flatMap((s) =>
+              s.runs.map((r) => (
+                <tr key={s.file + r.brain} className="border-t border-rule align-top">
+                  <td className="py-2 pr-3">{r.brain}</td>
+                  <td className="py-2 pr-3">{label(s)}</td>
+                  <td className="readout py-2 pr-3">{pct(r.outcome_ok, 0)}</td>
+                  <td className="readout py-2 pr-3">{pct(r.rescued, 0)}</td>
+                  <td className="readout py-2 pr-3">{pct(r.escalation_ok, 0)}</td>
+                  <td className="readout py-2 pr-3">{pct(r.tools_ok, 0)}</td>
+                  <td className="readout py-2 pr-3">{r.simulated ? "n/a (no model)" : `${Math.round(r.think_ms.p50 ?? 0)} / ${Math.round(r.think_ms.p95 ?? 0)} ms`}</td>
+                  <td className="readout py-2 pr-3 text-xs">{r.failed.map((f) => f.split("_")[0]).join(" ") || "-"}</td>
+                  <td className="readout py-2 pr-3">${s.cost_usd.toFixed(4)}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 max-w-[80ch] text-xs text-muted">
+        The keyword baseline uses no AI. Its 100% on the wording its rules were written for is a pipeline check, not evidence; the unseen-wording row is the honest number. LLM rows appear after the paid run.
+      </p>
+    </Panel>
+  );
+}

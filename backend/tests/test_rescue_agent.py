@@ -1,0 +1,215 @@
+"""The rescue agent: the rules in code, the loop's safety nets, and the keyword baseline end to end. All free."""
+
+from datetime import date
+
+import pytest
+
+from app.core.llm import LLMResult, ToolCall
+from app.dms.store import connect, seed
+from app.dms.tools import DMS
+from app.rescue.agent import MAX_STEPS, RescueCall
+from app.rescue.brains import KeywordBrain
+from eval.rescue_eval import SCENARIOS, run_scenario
+
+TODAY = date(2026, 12, 16)
+
+
+@pytest.fixture
+def dms() -> DMS:
+    conn = connect()
+    seed(conn, today=TODAY)
+    return DMS(conn)
+
+
+class FakeBrain:
+    """Plays back a fixed list of LLM replies: either text, or a list of (tool, args)."""
+
+    name, simulated = "fake", True
+
+    def __init__(self, steps):
+        self.steps = list(steps)
+
+    async def think(self, call):
+        step = self.steps.pop(0) if self.steps else "ok"
+        if isinstance(step, str):
+            return LLMResult(step, [], "fake", 0, 0, 0.0, 1.0, {"role": "assistant", "content": step})
+        calls = [ToolCall(f"t{i}", name, args) for i, (name, args) in enumerate(step)]
+        return LLMResult("", calls, "fake", 0, 0, 0.0, 1.0, {})
+
+
+def call_with(dms, steps, awb="AWB1001"):
+    return RescueCall(dms, awb, FakeBrain(steps), today=TODAY)
+
+
+def slot(dms, start_hr, day="2026-12-17", pincode="400069"):
+    q = "SELECT id FROM slots WHERE pincode = ? AND day = ? AND start_hr = ?"
+    return dms.conn.execute(q, (pincode, day, start_hr)).fetchone()["id"]
+
+
+# ---- rules enforced by code, whatever the model asks for ---------------------------------------
+
+
+async def test_nothing_changes_before_the_customer_is_verified(dms):
+    call = call_with(dms, [[("reschedule", {"slot_id": slot(dms, 17)})], "Namaste!"])
+    t = await call.turn(None)
+    assert t.tools[0].result["ok"] is False and "confirm" in t.tools[0].result["error"]
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
+
+
+async def test_the_model_cannot_pick_another_customers_parcel(dms):
+    """The LLM never passes an AWB: code fills in this call's AWB."""
+    call = call_with(dms, [[("set_stage", {"stage": "RESOLVE"}), ("mark_refused", {"reason": "x", "awb": "AWB1003"})]])
+    await call.turn("haan")
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "REFUSED"
+    assert dms.get_shipment("AWB1003")["shipment"]["status"] == "FAILED_ATTEMPT"
+
+
+async def test_stages_only_move_forward_and_close_needs_an_outcome(dms):
+    call = call_with(
+        dms,
+        [
+            [
+                ("set_stage", {"stage": "RESOLVE"}),
+                ("set_stage", {"stage": "EXPLAIN"}),
+                ("set_stage", {"stage": "CLOSE"}),
+            ],
+            "ok",
+        ],
+    )
+    t = await call.turn("haan")
+    results = [e.result for e in t.tools]
+    assert results[0]["ok"] and not results[1]["ok"] and not results[2]["ok"]
+    assert call.stage == "RESOLVE"
+
+
+async def test_a_retried_booking_in_the_same_call_books_once(dms):
+    evening = slot(dms, 17)
+    call = call_with(
+        dms,
+        [
+            [
+                ("set_stage", {"stage": "CONFIRM"}),
+                ("reschedule", {"slot_id": evening}),
+                ("reschedule", {"slot_id": evening}),
+            ],
+            "Done",
+        ],
+    )
+    t = await call.turn("haan")
+    assert t.tools[2].result["replayed"] is True
+    assert dms.conn.execute("SELECT booked FROM slots WHERE id = ?", (evening,)).fetchone()["booked"] == 1
+
+
+async def test_driver_note_goes_to_this_shipments_driver(dms):
+    call = call_with(dms, [[("set_stage", {"stage": "UPDATE"}), ("notify_driver", {"message": "guard at B-wing"})]])
+    await call.turn("haan")
+    note = dms.conn.execute("SELECT driver_id, message FROM driver_notes").fetchone()
+    assert note["driver_id"] == 1 and "AWB1001" in note["message"]
+
+
+async def test_bad_tool_arguments_come_back_as_an_error_not_a_crash(dms):
+    call = call_with(dms, [[("get_slots", {}), ("teleport", {}), ("reschedule", {"_invalid_json": "{"})], "Sorry"])
+    t = await call.turn("haan")
+    assert [e.result["ok"] for e in t.tools] == [False, False, False]
+    assert t.say == "Sorry"
+
+
+# ---- the loop's safety nets ---------------------------------------------------------------------
+
+
+async def test_a_model_stuck_calling_tools_is_handed_to_a_human(dms):
+    call = call_with(dms, [[("get_slots", {"day": "2026-12-17"})]] * (MAX_STEPS + 2))
+    t = await call.turn("haan")
+    assert t.done and call.stage == "ESCALATE" and "team" in t.say
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "ESCALATED"
+
+
+async def test_an_empty_reply_is_never_left_silent(dms):
+    call = call_with(dms, [""])
+    t = await call.turn(None)
+    assert t.say  # a fallback sentence, not silence
+
+
+def test_unknown_awb_fails_before_dialling(dms):
+    with pytest.raises(ValueError):
+        RescueCall(dms, "NOPE", FakeBrain([]))
+
+
+async def test_system_prompt_has_the_case_but_the_model_never_sees_tool_secrets(dms):
+    p = call_with(dms, []).system_prompt()
+    assert "Rahul Verma" in p and "2026-12-16" in p and "VERIFY" in p
+    assert "idempotency" not in p and "driver_id" not in p
+
+
+# ---- the keyword baseline, end to end -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("sc", SCENARIOS, ids=[s["id"] for s in SCENARIOS])
+async def test_keyword_baseline_on_its_own_scripts(sc):
+    r = await run_scenario(sc, KeywordBrain(), "scripted", None, "", TODAY)
+    assert r["outcome_ok"] and r["escalation_ok"] and r["tools_ok"], r["checks"]
+
+
+async def test_scorer_catches_a_booking_for_a_wrong_number():
+    sc = next(s for s in SCENARIOS if s["id"] == "s06_wrong_person")
+    bad = {**sc, "script": ["Haan", "Kal shaam", "Haan"]}  # the "customer" plays along: the agent books
+    r = await run_scenario(bad, KeywordBrain(), "scripted", None, "", TODAY)
+    assert not r["outcome_ok"] and not r["escalation_ok"] and not r["tools_ok"]
+    assert "reschedule" in r["forbidden_used"]
+
+
+# ---- the real LLM brain, against a fake OpenRouter (no network, no cost) -----------------------------
+
+
+async def test_llm_brain_sends_tools_and_runs_the_loop(dms):
+    import json
+
+    import httpx
+    from pydantic import SecretStr
+
+    from app.core.config import Settings
+    from app.core.llm import LLMClient
+    from app.rescue.brains import LLMBrain
+
+    sent = []
+    replies = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "set_stage", "arguments": '{"stage": "EXPLAIN"}'}}
+            ],
+        },
+        {"role": "assistant", "content": "Aaj aapka parcel deliver nahi ho paya. Kab bhejein?"},
+    ]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        sent.append(body)
+        msg = replies[len(sent) - 1]
+        return httpx.Response(
+            200,
+            json={
+                "model": "m",
+                "choices": [{"message": msg}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": 0.0002},
+            },
+        )
+
+    llm = LLMClient(Settings(llm_api_key=SecretStr("test")), transport=httpx.MockTransport(handler))
+    call = RescueCall(dms, "AWB1001", LLMBrain(llm, "test/model"), today=TODAY)
+    t = await call.turn("Haan, Rahul bol raha hoon")
+    await llm.aclose()
+
+    assert t.say.startswith("Aaj") and call.stage == "EXPLAIN" and len(t.think_ms) == 2
+    assert abs(t.cost_usd - 0.0004) < 1e-9
+    first, second = sent
+    assert first["messages"][0]["role"] == "system" and {x["function"]["name"] for x in first["tools"]} >= {
+        "reschedule",
+        "escalate",
+    }
+    assert second["messages"][-1] == {
+        "role": "tool",
+        "tool_call_id": "c1",
+        "content": json.dumps({"ok": True, "stage": "EXPLAIN"}),
+    }
