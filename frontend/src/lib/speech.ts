@@ -23,13 +23,14 @@ export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis"
 const DEVANAGARI = /[ऀ-ॿ]/;
 
 /** Queue one sentence. Devanagari goes to a Hindi voice; the rest to the chosen language. */
-export function speak(text: string, lang: string, onStart?: () => void) {
+export function speak(text: string, lang: string, onStart?: () => void, onEnd?: () => void) {
   if (!canSpeak()) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = DEVANAGARI.test(text) ? "hi-IN" : lang;
   const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang);
   if (voice) u.voice = voice;
   if (onStart) u.onstart = onStart;
+  if (onEnd) u.onend = onEnd;
   speechSynthesis.speak(u);
 }
 

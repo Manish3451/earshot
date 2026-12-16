@@ -79,7 +79,10 @@ FAR_RE = re.compile(r"\d+\s*(din|days|दिन)")
 ADDRESS = ["house", "flat", "makaan", "makan", "gali", "street", "road", "sector", "मकान", "गली", "फ्लैट"]
 LANDMARK = ["near", "opposite", "behind", "paas", "samne", "saamne", "peeche", "पास", "सामने", "पीछे", "landmark"]
 NOTE = ["guard", "gate", "watchman", "neighbour", "padosi", "reception", "गार्ड", "गेट", "पड़ोसी"]
-DAYS = {"kal": 1, "tomorrow": 1, "कल": 1, "parson": 2, "parso": 2, "day after": 2, "परसों": 2}
+# Chrome's en-IN speech recognition often writes Hinglish words as English ones: "kal" → "call",
+# "parso" → "Paso". The baseline can only cope by listing the mishearings it has seen.
+DAYS = {"kal": 1, "call": 1, "cal": 1, "tomorrow": 1, "कल": 1,
+        "parson": 2, "parso": 2, "paso": 2, "parsons": 2, "day after": 2, "परसों": 2}
 HOURS = {
     "subah": 10,
     "morning": 10,
@@ -328,6 +331,7 @@ class KeywordBrain:
         if hour is not None:
             want["hour"] = hour
         if day is not None or hour is not None:
+            s["misses"] = 0  # understood something: only misses IN A ROW lead to a hand-over
             if "day" not in want:
                 return say("ask_day")
             when = (call.today + timedelta(days=want["day"])).isoformat()
@@ -355,7 +359,7 @@ class KeywordBrain:
             why = WHY.get(call.shipment["failure_reason"], WHY["customer_unavailable"])[lang]
             return say("explain", why=why)
 
-        # Nothing understood. The third time, a human takes over.
+        # Nothing understood. Three times in a row, a human takes over.
         s["misses"] = s.get("misses", 0) + 1
         if s["misses"] >= 3:
             s["escalated_for"] = "not_understood"

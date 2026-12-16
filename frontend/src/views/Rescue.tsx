@@ -5,6 +5,10 @@ import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
 
 // One rescue call: pick a failed shipment, the agent calls, you play the customer.
 // Left: the conversation (with every tool the agent used). Right: the delivery system, live.
+//
+// Hands-free turn-taking (like a phone call, but one person at a time = half-duplex):
+//   agent reply arrives ─► browser speaks it ─► speech ends ─► mic opens ─► you talk ─► sent ─► repeat
+// Full duplex (talking over the agent, barge-in) needs streaming audio + VAD: sprint 2.
 
 type Shipment = { awb: string; customer_name: string; language: string; pincode: string; cod_amount: number; failure_reason: string };
 type ToolEvent = { name: string; args: Record<string, unknown>; result: { ok: boolean; error?: string; [k: string]: unknown }; ms: number };
@@ -40,11 +44,15 @@ export default function Rescue() {
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [sound, setSound] = useState(canSpeak());
+  const [handsFree, setHandsFree] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"connecting" | "open" | "closed">("connecting");
   const ws = useRef<WebSocket | null>(null);
-  const prefs = useRef({ sound, lang: "en-IN" });
+  const prefs = useRef({ sound, lang: "en-IN", handsFree });
   prefs.current.sound = sound;
+  prefs.current.handsFree = handsFree;
+  const rec = useRef<ReturnType<typeof makeRecognition>>(null);
+  const listenRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     api<Shipment[]>("/api/rescue/shipments").then(setShipments, (e: Error) => setError(e.message));
@@ -61,7 +69,12 @@ export default function Rescue() {
       setStage(t.stage);
       setDone(t.done);
       setWaiting(false);
-      if (prefs.current.sound) speak(t.say, prefs.current.lang);
+      // When the agent has finished talking, open the mic (hands-free). The ref holds the newest listen().
+      const next = () => {
+        if (!t.done && prefs.current.handsFree) listenRef.current();
+      };
+      if (prefs.current.sound) speak(t.say, prefs.current.lang, undefined, next);
+      else next();
     } else if (e.type === "dms") {
       setDms(e as unknown as Dms);
     } else if (e.type === "error") {
@@ -95,6 +108,7 @@ export default function Rescue() {
       stopped = true;
       clearTimeout(timer);
       ws.current?.close();
+      rec.current?.stop();
       stopSpeaking();
     };
   }, [handle]);
@@ -109,6 +123,7 @@ export default function Rescue() {
   };
 
   const startCall = () => {
+    rec.current?.stop();
     stopSpeaking();
     setError(null);
     setLines([]);
@@ -131,24 +146,31 @@ export default function Rescue() {
 
   const listen = () => {
     setError(null);
-    const rec = makeRecognition();
-    if (!rec) {
+    const r = makeRecognition();
+    if (!r) {
       setError("This browser has no speech recognition (Chrome and Edge do). You can type instead.");
       return;
     }
+    rec.current?.stop();
+    rec.current = r;
     stopSpeaking();
-    rec.lang = prefs.current.lang;
-    rec.interimResults = false;
-    rec.continuous = false;
-    rec.onresult = (ev) => {
+    r.lang = prefs.current.lang;
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (ev) => {
       const results = Array.from(ev.results);
-      if (results[results.length - 1].isFinal) say(results.map((r) => r[0].transcript).join(""));
+      if (results[results.length - 1].isFinal) say(results.map((x) => x[0].transcript).join(""));
     };
-    rec.onerror = (ev) => setError(ev.error === "not-allowed" ? "Microphone permission was refused." : `Speech recognition stopped: ${ev.error}.`);
-    rec.onend = () => setListening(false);
-    rec.start();
+    r.onerror = (ev) => {
+      // "no-speech" = you stayed quiet for a few seconds: not an error, just press speak (or type) when ready.
+      if (ev.error === "no-speech" || ev.error === "aborted") return;
+      setError(ev.error === "not-allowed" ? "Microphone permission was refused." : `Speech recognition stopped: ${ev.error}.`);
+    };
+    r.onend = () => setListening(false);
+    r.start();
     setListening(true);
   };
+  listenRef.current = listen;
 
   const inCall = stage !== null && !done;
   const lastAgent = [...lines].reverse().find((l) => l.who === "agent") as { turn: AgentTurn } | undefined;
@@ -183,6 +205,10 @@ export default function Rescue() {
             <label className="flex min-h-10 items-center gap-2 text-sm text-ink-2">
               <input type="checkbox" checked={sound} disabled={!canSpeak()} onChange={(e) => setSound(e.target.checked)} />
               speak aloud
+            </label>
+            <label className="flex min-h-10 items-center gap-2 text-sm text-ink-2">
+              <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
+              hands-free (mic opens when the agent stops)
             </label>
           </div>
 
@@ -230,7 +256,9 @@ export default function Rescue() {
                 <Button onClick={listen} disabled={listening || waiting || status !== "open"}>
                   {listening ? "listening" : "speak"}
                 </Button>
-                <span className="text-xs text-muted">{status === "open" ? "connected" : "reconnecting"}</span>
+                <span className="text-xs text-muted">
+                  {listening ? "your turn: speak now" : waiting ? "agent is thinking" : status === "open" ? "connected" : "reconnecting"}
+                </span>
               </div>
               <form
                 className="flex gap-2"
@@ -250,7 +278,12 @@ export default function Rescue() {
               </form>
             </div>
           )}
-          {done && <p className="mt-4 text-sm text-ink-2">Call ended at stage {stage?.toLowerCase()}. Pick another parcel or call again.</p>}
+          {done && (
+            <p className="mt-4 text-sm text-ink-2">
+              {stage === "ESCALATE" ? "Call handed to a human (see escalation on the right)." : "Call finished: the delivery system is updated."} Pick a parcel and press{" "}
+              <span className="readout">call again</span> for a new call.
+            </p>
+          )}
           {error && (
             <div className="mt-3">
               <ErrorState error={error} />

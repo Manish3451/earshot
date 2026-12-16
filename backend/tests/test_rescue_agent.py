@@ -213,3 +213,19 @@ async def test_llm_brain_sends_tools_and_runs_the_loop(dms):
         "tool_call_id": "c1",
         "content": json.dumps({"ok": True, "stage": "EXPLAIN"}),
     }
+
+
+async def test_baseline_copes_with_chrome_hearing_kal_as_call(dms):
+    call = RescueCall(dms, "AWB1001", KeywordBrain(), today=TODAY)
+    await call.turn(None)
+    for line in ["Haan", "Call shaam ko bhej do", "Haan"]:  # what en-IN speech recognition writes for "kal shaam"
+        t = await call.turn(line)
+    assert t.done and dms.get_shipment("AWB1001")["shipment"]["status"] == "RESCHEDULED"
+
+
+async def test_only_misses_in_a_row_end_the_call(dms):
+    call = RescueCall(dms, "AWB1001", KeywordBrain(), today=TODAY)
+    await call.turn(None)
+    for line in ["Haan", "hmm", "pata nahi", "kal", "achha", "hmm"]:  # 2 misses, understood, 2 misses
+        t = await call.turn(line)
+    assert not t.done and call.stage != "ESCALATE"
