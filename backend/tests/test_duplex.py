@@ -135,3 +135,12 @@ def test_silence_and_bad_messages_do_not_break_the_call(client):
         ws.send_bytes(utterance())
         msgs, _ = read_until(ws, "listening")  # empty transcript → straight back to listening
         assert any(m["type"] == "transcript" and m["text"] == "" for m in msgs)
+
+
+def test_speech_token_header_only_when_set():
+    from pydantic import SecretStr
+
+    from app.core.config import Settings
+
+    assert Settings(speech_token=None).speech_headers() == {}
+    assert Settings(speech_token=SecretStr("abc")).speech_headers() == {"x-speech-token": "abc"}

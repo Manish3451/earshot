@@ -25,7 +25,9 @@ async def lifespan(app: FastAPI):
     # Rescue agent: free keyword baseline unless RESCUE_BRAIN asks for the LLM (paid) and a key exists.
     use_llm = settings.rescue_brain == "llm" or (settings.rescue_brain == "auto" and app.state.llm.configured)
     app.state.rescue_brain = LLMBrain(app.state.llm) if use_llm and app.state.llm.configured else KeywordBrain()
-    app.state.speech = SpeechClient(settings.speech_url)  # hearing + voice (Mac now, RunPod later)
+    app.state.speech = SpeechClient(
+        settings.speech_url, settings.speech_headers()
+    )  # hearing + voice (Mac now, RunPod later)
     yield
     await app.state.speech.aclose()
     await app.state.llm.aclose()

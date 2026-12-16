@@ -31,9 +31,9 @@ def to_wav(pcm: bytes, rate: int = 16_000) -> bytes:
 
 
 class SpeechClient:
-    def __init__(self, url: str):
+    def __init__(self, url: str, headers: dict[str, str] | None = None):
         self.url = url.rstrip("/")
-        self.http = httpx.AsyncClient(timeout=30.0)
+        self.http = httpx.AsyncClient(timeout=30.0, headers=headers or {})
 
     async def stt(self, pcm16k: bytes) -> dict[str, Any]:
         r = await self.http.post(f"{self.url}/stt", params={"style": "mixed"}, content=to_wav(pcm16k))

@@ -148,8 +148,9 @@ SPEECH_DOWN = "speech service is not running: cd speech && uv run uvicorn speech
 async def speech_status() -> dict[str, Any]:
     """Is the speech service up? The browser uses Maya Transcribe if yes, Chrome's recognition if not."""
     try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            r = await client.get(f"{get_settings().speech_url}/health")
+        settings = get_settings()
+        async with httpx.AsyncClient(timeout=5.0, headers=settings.speech_headers()) as client:  # 5 s: may be RunPod
+            r = await client.get(f"{settings.speech_url}/health")
         return {"ok": r.status_code == 200, **r.json()}
     except (httpx.HTTPError, ValueError):
         return {"ok": False, "error": SPEECH_DOWN}
@@ -163,8 +164,9 @@ async def speech_to_text(request: Request) -> dict[str, Any]:
         raise HTTPException(400, "send one recording (a WAV body, at most 4 MB)")
     start = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            r = await client.post(f"{get_settings().speech_url}/stt", params={"style": "mixed"}, content=data)
+        settings = get_settings()
+        async with httpx.AsyncClient(timeout=30.0, headers=settings.speech_headers()) as client:
+            r = await client.post(f"{settings.speech_url}/stt", params={"style": "mixed"}, content=data)
     except httpx.HTTPError as e:
         raise HTTPException(503, SPEECH_DOWN) from e
     if r.status_code != 200:

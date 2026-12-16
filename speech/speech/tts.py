@@ -15,7 +15,6 @@ import os
 import re
 import tempfile
 from collections.abc import AsyncIterator
-from typing import ClassVar
 
 import httpx
 import numpy as np
@@ -44,14 +43,12 @@ class MacSayVoice:
 class Maya2Voice:
     """Talks to Maya 2's own server (python -m maya3.server) through its OpenAI-style /v1/audio/speech."""
 
-    name = "Maya 2 Native"
-    VOICES: ClassVar[dict[str, str]] = {
-        "hi": "Ahana",
-        "en": "Ahana",
-    }  # an all-language voice; change after listening tests
-
-    def __init__(self, url: str):
+    # Nivedita: "natural conversational style, trained on English and Hindi" (Maya 2 README). Try Abhay (male),
+    # or the all-language Ahana, with MAYA2_VOICE. Same voice for both languages, so the caller hears one person.
+    def __init__(self, url: str, voice: str = "Nivedita"):
         self.url = url.rstrip("/")
+        self.voice = voice
+        self.name = f"Maya 2 Native ({voice})"
         self.http = httpx.AsyncClient(timeout=30.0)
 
     async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
@@ -59,7 +56,7 @@ class Maya2Voice:
         body = {
             "input": text,
             "language": lang,
-            "voice": self.VOICES[lang],
+            "voice": self.voice,
             "response_format": "pcm",
             "normalize": True,
         }
@@ -73,5 +70,5 @@ class Maya2Voice:
 def make_voice() -> MacSayVoice | Maya2Voice:
     backend = os.environ.get("TTS_BACKEND", "say")
     if backend == "maya2":
-        return Maya2Voice(os.environ.get("MAYA2_URL", "http://localhost:8080"))
+        return Maya2Voice(os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita"))
     return MacSayVoice()

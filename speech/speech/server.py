@@ -6,6 +6,9 @@
     POST /tts     {"text", "language"} → raw PCM, 16-bit mono 24 kHz, streamed (X-Sample-Rate header)
     GET  /health  {"ok", "stt": model id, "tts": voice name, "device"} once the model is loaded
 
+If SPEECH_TOKEN is set (always, on RunPod: its URLs are public), every request must carry the header
+X-Speech-Token with the same value. Without it, anyone who finds the URL could use your GPU.
+
 Why a separate process from the main app? The models need torch (~2 GB of libraries) and a GPU.
 The main app stays small and deployable; this service runs wherever the GPU is (your Mac now, RunPod later),
 and the main app only needs its URL (SPEECH_URL).
@@ -13,15 +16,17 @@ and the main app only needs its URL (SPEECH_URL).
 
 from __future__ import annotations
 
+import hmac
 import io
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from speech.stt import MAX_SECONDS, MODEL_ID, SAMPLE_RATE, MayaTranscriber
@@ -41,6 +46,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Earshot speech", lifespan=lifespan)
+TOKEN = os.environ.get("SPEECH_TOKEN", "")
+
+
+@app.middleware("http")
+async def check_token(request: Request, call_next):
+    given = request.headers.get("x-speech-token", "")
+    if TOKEN and not hmac.compare_digest(given, TOKEN):  # compare_digest: no timing hints about the secret
+        return JSONResponse({"detail": "missing or wrong X-Speech-Token"}, status_code=401)
+    return await call_next(request)
 
 
 def decode(data: bytes) -> np.ndarray:

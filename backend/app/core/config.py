@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     rescue_reasoning: str = "off"
     # The speech service (speech/ folder): Maya Transcribe now, Maya 2 Native later. Your Mac now, RunPod later.
     speech_url: str = "http://localhost:8100"
+    # Shared secret for the speech service (must match SPEECH_TOKEN on the pod). Empty = local, no token.
+    speech_token: SecretStr | None = None
+
+    def speech_headers(self) -> dict[str, str]:
+        return {"x-speech-token": self.speech_token.get_secret_value()} if self.speech_token else {}
 
     cors_origins: list[str] = ["http://localhost:5173"]
 
