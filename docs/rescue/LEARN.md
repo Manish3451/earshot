@@ -1,0 +1,156 @@
+# Learn this: Rescue (voice agent for failed deliveries)
+
+This is your study guide for the whole project, in the order you'll need it. Each part says **why it matters here**, what to read or watch, and a check-yourself question. Do one part a day (45–60 min). Don't read ahead.
+
+```
+ failed delivery ─► queue ─► agent calls customer ─► fixes it in the DMS ─► driver note
+   (event)        (Redis)   (voice: WebRTC + STT +    (Supabase/Postgres)
+                             LLM + TTS on RunPod GPU)
+ Part:    7            1-2          3  4  5  6              8
+```
+
+| part | topic | when | time |
+|---|---|---|---|
+| 1 | Tool calling + agent states | Sprint 1, day 1 | 1.5 h |
+| 2 | Idempotency (never book twice) | Sprint 1, day 1 | 45 min |
+| 3 | Evals with simulated customers | Sprint 1, day 2 | 1 h |
+| 4 | Audio basics (samples, frames, 8 kHz phone audio) | Sprint 2, before voice | 1 h |
+| 5 | Speech models: STT, TTS, Maya 2, Sarvam | Sprint 2 | 1.5 h |
+| 6 | Self-hosting on a RunPod GPU | Sprint 2 | 2 h |
+| 7 | WebRTC + LiveKit + turn-taking | Sprint 2 | 2.5 h |
+| 8 | Supabase (Postgres) + Redis queues | Sprint 3 | 2 h |
+
+---
+
+## 1. Tool calling and agent states (sprint 1, day 1)
+
+**Why here:** the agent never touches the database itself. The LLM *asks* for a tool (`reschedule(...)`), your code runs it, and the result goes back to the LLM. A fixed list of states (VERIFY → … → CLOSE) keeps a free-form chat on track and makes each step testable.
+
+```
+ customer says "Saturday shaam"  ─►  LLM  ─► {"tool": "get_slots", "args": {...}}
+                                      ▲                    │ your Python runs it
+                                      └── slots list ◄─────┘
+```
+
+- Blog: *Building effective agents*, Anthropic (2024). Read the sections on workflows vs agents and on tools.
+- Paper: *ReAct: Synergizing Reasoning and Acting in Language Models*, Yao et al. (2022). Abstract and Figure 1 only.
+- Your own code: Receipt (project 02) already has an agent loop, so compare the two.
+- **Check yourself:** why do we load the shipment *before* dialling instead of letting the LLM call `get_shipment` on the call?
+
+## 2. Idempotency (sprint 1, day 1)
+
+**Why here:** networks fail. If `reschedule` times out, the agent retries, and without protection the customer gets two bookings. An *idempotency key* is a unique ID sent with the request. The server remembers it, and a repeat with the same key returns the first result instead of booking again.
+
+- Blog: *Designing robust and predictable APIs with idempotency*, Brandur Leach (Stripe blog).
+- Blog: *Implementing Stripe-like Idempotency Keys in Postgres*, Brandur Leach (brandur.org). Read the first half now and the rest in sprint 3, when you move to Supabase.
+- **Check yourself:** why is the AWB (shipment number) alone a bad idempotency key for `reschedule`? (Hint: the same parcel can fail twice.)
+
+## 3. Evals with simulated customers (sprint 1, day 2)
+
+**Why here:** "it worked when I tried it" proves nothing. One LLM plays the customer (with a persona: busy, angry, vague address), your agent handles the call, and *code* checks the database at the end. Did the slot get booked? Was the right tool called? Did it escalate the dispute?
+
+- Paper: *τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains*, Yao et al. (Sierra, 2024). Read the abstract, Figure 1 and the **pass^k** metric. It is almost exactly your design.
+- Blog: *Your AI Product Needs Evals*, Hamel Husain (hamel.dev).
+- **Insight:** score the **final database state**, not the words. Two very different conversations can both be correct.
+- **Check yourself:** an agent resolves 8/10 scenarios once. Why might pass^3 (all 3 runs succeed) be much lower, and why does a business care about that number?
+
+## 4. Audio basics (sprint 2, before any voice code)
+
+**Why here:** voice agents move raw audio in small chunks. You need four words: **sample rate** (samples per second; 16 kHz = 16,000), **PCM** (the raw numbers), **frame** (a small chunk, usually 20 ms), **codec** (compression, e.g. Opus in WebRTC).
+
+```
+ 20 ms frame at 16 kHz = 320 samples × 2 bytes = 640 bytes, 50 frames a second
+```
+
+- Video: *Digital Show & Dither*, Monty Montgomery (Xiph.org). It shows what sampling really does.
+- Article: *A Digital Media Primer for Geeks*, Xiph.org (same author).
+- Video (optional): *But what is the Fourier Transform? A visual introduction*, 3Blue1Brown.
+- **Insight:** real phone calls are **8 kHz narrowband** audio, half of what most speech models are trained on. A demo in the browser sounds great, but the same model on a phone line does worse. Your simulator should downsample to 8 kHz and add noise.
+- **Check yourself:** how many bytes per second is 16 kHz, 16-bit mono audio?
+
+## 5. Speech models: STT, TTS, Maya 2, Sarvam (sprint 2)
+
+**STT** (speech-to-text) turns audio into words. **TTS** (text-to-speech) turns words into audio. For Indian callers, the hard part is **code-switching**: "kal office mein hoon, Saturday evening bhejo" mixes two languages in one sentence.
+
+- **Maya 2:** your choice for self-hosted TTS (you confirmed it's out). Before using it, read its Hugging Face model card for: licence, GPU memory needed, whether it streams audio in chunks (the plan says 80 ms frames), the languages and voices, and the sample rate. Write those 5 facts in your note.
+- **Sarvam AI:** a Bengaluru company that hosts Indian-language speech models behind an API. **Saarika** is its speech-to-text model, **Bulbul** its text-to-speech, and it also has translation and LLM models. Why it matters: it is the **hosted baseline**. You call a URL, no GPU needed. Measure Maya 2 on RunPod against it: is self-hosting faster or cheaper, and does it sound better? That comparison is a strong section in your write-up. Read the quickstart and the speech-to-text/text-to-speech pages in the Sarvam docs (docs.sarvam.ai), and check the pricing page yourself.
+- **AI4Bharat** (IIT Madras): open Indian speech models and datasets (IndicConformer, Indic Parler-TTS) as the fallback.
+- Paper: *Robust Speech Recognition via Large-Scale Weak Supervision* (Whisper), Radford et al. (OpenAI, 2022). Abstract and Figure 1. It is the model most open STT is compared against.
+- Paper: *IndicVoices: Towards building an Inclusive Multilingual Speech Dataset for Indian Languages*, Javed et al. (AI4Bharat, 2024). Abstract and introduction, to see why Indian speech data is hard to get.
+- **Check yourself:** name one reason a hosted API (Sarvam) could beat a self-hosted model on latency, and one reason it could lose.
+
+## 6. Self-hosting on a RunPod GPU (sprint 2)
+
+**Why here:** you want to learn GPU hosting, and this is the cheapest real way to do it. A RunPod **pod** is a rented machine with a GPU that runs your Docker image. You pay per hour while it runs.
+
+```
+ your laptop ──HTTPS / WebSocket──► RunPod pod (RTX 4090, 24 GB)
+                                     ├─ STT model  (~1-2 GB of GPU memory)
+                                     ├─ TTS model  (Maya 2, ~5 GB in bf16)
+                                     └─ network volume: model files survive restarts
+```
+
+**Memory rule of thumb:** parameters × 2 bytes (bf16). So 2.5 B ≈ 5 GB and 782 M ≈ 1.6 GB, plus working memory. Both fit on 24 GB with room to spare.
+
+- Docs: RunPod documentation (docs.runpod.io): **Pods overview**, **exposing ports** (HTTP proxy vs TCP), **network volumes**, and **Pods vs Serverless**.
+- Paper: *Efficient Memory Management for Large Language Model Serving with PagedAttention* (vLLM), Kwon et al. (2023). Abstract and Figure 1. It explains why GPU memory, not compute, is usually the limit.
+- Docs: vLLM documentation, "Quickstart" (in case you later self-host an LLM too).
+- **Insights you won't easily find:**
+  - **Stopped pods still charge for disk.** Delete what you don't need, and keep model weights on a network volume so a new pod doesn't download 10 GB again.
+  - **Cold start is minutes, not seconds** (pod boot + loading weights to the GPU). Start the pod *before* a test session, never per call.
+  - **Region is latency.** India ↔ US is roughly 200+ ms round trip, India ↔ Europe roughly 120–150 ms. That is a big piece of a 1-second budget, so do the final benchmark on an India-region GPU.
+  - Measure **time to first audio chunk**, not the time to make the whole clip. Streaming is what makes it feel fast.
+- **Check yourself:** your pod is idle overnight. What are you still paying for, and how do you stop it?
+
+## 7. WebRTC, LiveKit and turn-taking (sprint 2)
+
+**Why here:** WebRTC is how a browser sends live audio with the lowest delay. It uses **UDP** (a late packet is dropped rather than waited for) and the **Opus** codec, and the browser includes **echo cancellation** for free. LiveKit is an open-source server (an **SFU**) plus an **Agents** framework, so your Python agent can join a "room" like a participant. Later, Plivo connects real phone calls into the same room.
+
+```
+ browser ══WebRTC (UDP, Opus)══► LiveKit server ══► your agent (Python)
+   mic + speaker                   (SFU, routes tracks)     VAD ─► STT ─► LLM ─► TTS
+                       ▲ Plivo SIP: phone calls join the same room later
+```
+
+Key words: **ICE / STUN / TURN** (how two machines find a path through routers), **SFU** (a server that forwards audio tracks), **room / participant / track** (LiveKit's model), **jitter buffer** (smooths packets that arrive unevenly).
+
+- Book (free online): *WebRTC for the Curious*, Sean DuBois and others (webrtcforthecurious.com). Chapters "What is WebRTC", "Connecting" and "Media Communication".
+- Book (free online): *High Performance Browser Networking*, Ilya Grigorik (hpbn.co). The WebRTC chapter, plus the UDP chapter for why not TCP.
+- Docs: MDN Web Docs, "WebRTC API".
+- Docs: LiveKit documentation (docs.livekit.io): **Intro / concepts** (rooms, participants, tracks), then **Agents** quickstart, then **turn detection**.
+- Blog/primer: *Voice AI & Voice Agents: An Illustrated Primer*, Kwindla Hultman Kramer (Daily/Pipecat). Read the sections on latency and on turn detection.
+- Repo: Silero VAD (github.com/snakers4/silero-vad). Read the README: what one call takes in and returns.
+- Paper: *Universals and cultural variation in turn-taking in conversation*, Stivers et al. (PNAS, 2009). Abstract only. People leave about 200 ms between turns in every language studied, and that is the bar you're compared against.
+- Paper (the frontier): *Moshi: a speech-text foundation model for real-time dialogue*, Défossez et al. (Kyutai, 2024). Abstract and Figure 1: one model that listens and speaks at the same time.
+- Videos: *WebRTC in 100 Seconds* (Fireship), then *WebRTC Crash Course* (Hussein Nasser).
+- **Insights you won't easily find:**
+  - **VAD ≠ end of turn.** VAD says "sound is speech right now". The customer pausing to remember their landmark is silence but *not* the end of their turn. That's why the plan adds a semantic turn detector.
+  - **Filler while tools run.** A tool call plus the next LLM reply can take over a second. Real agents say "ek second, slot check karta hoon" right away, so the silence doesn't feel broken.
+  - **Barge-in must cancel three things:** audio playback, TTS generation and the LLM stream. It must also trim the chat history to what the customer actually *heard*.
+  - **Not every sound is a barge-in.** "Haan… haan" while the bot talks is agreement (a backchannel), not an interruption.
+- **Check yourself:** why is UDP better than TCP for live voice, even though it loses packets?
+
+## 8. Supabase (Postgres) and Redis queues (sprint 3)
+
+**Why here:** sprint 1 uses SQLite (one file, nothing to set up). **Supabase** is hosted **Postgres** with a dashboard, auth and an API. Because we write plain SQL behind one small module (`backend/app/dms/store.py`), the swap is one module, not a rewrite. **Redis** holds the queue of failed-delivery events: priorities, retries, and "no two workers call the same customer".
+
+```
+ NDR events ─► Redis Stream ─► consumer group ─► worker 1 (call)   ack when done
+                                               └► worker 2 (call)   no ack → retried
+```
+
+- Docs: Supabase documentation: **Database overview**, then **Python** quickstart, then **Row Level Security** (why your tables need it once they're public).
+- Interactive: SQLBolt (sqlbolt.com) lessons 1–12, if SQL is still shaky (roadmap step 11).
+- Book (free online): *Use The Index, Luke*, Markus Winand (use-the-index-luke.com). The first chapter, on why indexes make lookups fast.
+- Docs: Redis documentation, **Redis Streams** introduction (XADD, XREADGROUP, XACK) and **consumer groups**.
+- Docs: OpenTelemetry, "Observability primer" (traces vs metrics vs logs), for per-stage latency.
+- **Insight:** the queue and the idempotency key work together. Redis delivers "at least once" (a crashed worker's job is retried), and the idempotency key makes the retry harmless.
+- **Check yourself:** a worker crashes mid-call after booking the slot. What happens next, and why doesn't the customer get two bookings?
+
+---
+
+## Roadmap steps covered (learning/ROADMAP.md)
+Step 10 (evals), 11 (databases), 14 (agents and tool use), 16 (testing), 18 (async, queues). From the concepts list: *Agent loop + tool calling*, *Queues, retries, idempotency*, *Redis streams*, *asyncio + WebSockets + streaming*, *Observability*.
+
+## Tiny exercise (after sprint 1, day 1)
+Open `backend/app/dms/tools.py`, delete the idempotency check in `reschedule`, and run `uv run pytest`. Which test fails, and what would that bug have cost a real customer?
