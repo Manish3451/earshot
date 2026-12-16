@@ -90,3 +90,20 @@ Same setup as 7c (app on the pod, keyword brain, 5 calls):
 | 400 ms | 296–585 ms | 2–4 ms | 342–629 ms (median 377) | **~780 ms median** (was ~1,030) |
 
 One of the five runs was slow (hearing 571 ms in the model); not yet explained.
+
+### 7e. Streaming the AI's answer, with a real AI (DeepSeek V4.1 Flash 1214, same day)
+App on the pod, `RESCUE_BRAIN=llm`, reasoning off, Silero 400 ms. Scripted calls: the synthetic Hindi clip "हाँ जी मैं राहुल बोल रहा हूँ कल शाम को भेज दीजिए" (`hi_reschedule.wav`), streamed in real time. 5 calls, 3 of them on the matching shipment (AWB1001). Measured cost **about $0.0013 in total**.
+
+| customer turn | AI tool rounds before speaking | hearing | AI's first words | first audio sent (after the 400 ms window) |
+|---|---|---|---|---|
+| wrong person → escalate (AWB1002) | 0 (text first, then `escalate`) | 312 ms | 494 ms | **942 ms** |
+| reschedule (AWB1001), run 1 | 2 (`set_stage`, `set_stage`) then `get_slots` | 313 ms | 1,851 ms | **2,218 ms** |
+| reschedule, run 2 | 1 (`set_stage`) then `get_slots` | 339 ms | 1,668 ms | **2,290 ms** |
+| reschedule, run 3 | 1 (`set_stage`) then `get_slots` | 396 ms | 1,520 ms | **1,966 ms** |
+| greeting (no customer audio, 4 calls) | 0 | – | 480–1,061 ms | – |
+
+What it shows:
+- Streaming works: the first sentence is spoken while the AI is still writing the rest (in the 3-tool turn, first audio 2,218 ms, whole answer 2,562 ms).
+- The real cost is **tool rounds**. Each round is a full trip to OpenRouter (~0.5–0.8 s), and the AI may not speak before its tools return. The `set_stage` bookkeeping call alone costs one round per turn.
+- With the keyword brain (7d) the same turn sent its first audio after ~380 ms; with DeepSeek, after ~2.0–2.3 s. Next fixes: track the stage in code (no round), give the slots to the AI up front, and test a faster model or provider.
+- DeepSeek writes Hindi in Latin script and uses the male "bol raha hoon" with a female voice (Nivedita). That is part of the deferred voice-quality work.
