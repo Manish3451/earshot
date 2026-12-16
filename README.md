@@ -46,7 +46,7 @@ About 1 in 5 Indian e-commerce orders fail on the first attempt, and most become
 |---|---|
 | keyword baseline (no AI), scripted customers, wording its rules were written for | 10 / 10: a pipeline check, not evidence |
 | keyword baseline, the same 10 situations in **unseen wording** | **2 / 10** outcomes right, missed the wrong-number call and the dispute |
-| LLM agent vs LLM-played customers | pending: `RESCUE_BRAIN=llm`, needs your OK |
+| LLM agent (Claude Haiku 5.5) vs LLM-played customers, 10 scenarios × 3 | **28 / 30**, pass^3 80%, $0.089 for all 30 calls |
 
 The scorer checks the **final state of the delivery system** (status, slot, landmark, driver note, escalation), not the words. Plan and study guide: [docs/rescue/](docs/rescue/).
 

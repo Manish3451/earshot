@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
 import { api } from "../lib/api";
+import { recordUtterance } from "../lib/recorder";
 import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
 
 // One rescue call: pick a failed shipment, the agent calls, you play the customer.
@@ -13,7 +14,9 @@ import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
 type Shipment = { awb: string; customer_name: string; language: string; pincode: string; cod_amount: number; failure_reason: string };
 type ToolEvent = { name: string; args: Record<string, unknown>; result: { ok: boolean; error?: string; [k: string]: unknown }; ms: number };
 type AgentTurn = { say: string; stage: string; done: boolean; tools: ToolEvent[]; think_ms: number[]; total_ms: number; cost_usd: number; llm_calls: number };
-type Line = { who: "agent"; turn: AgentTurn } | { who: "customer"; text: string };
+type Heard = { by: "maya" | "chrome"; modelMs?: number; afterSpeechMs?: number };
+type Line = { who: "agent"; turn: AgentTurn } | { who: "customer"; text: string; heard?: Heard };
+type Ears = "maya" | "chrome";
 type Dms = {
   shipment: Shipment & { status: string; address: string; landmark: string | null; slot: { day: string; start_hr: number; end_hr: number } | null; refusal_reason: string | null };
   notes: { message: string }[];
@@ -45,6 +48,10 @@ export default function Rescue() {
   const [listening, setListening] = useState(false);
   const [sound, setSound] = useState(canSpeak());
   const [handsFree, setHandsFree] = useState(true);
+  // Who turns your voice into text: Maya Transcribe on OUR speech service, or Chrome (Google's servers).
+  const [ears, setEars] = useState<Ears>("chrome");
+  const [mayaUp, setMayaUp] = useState<boolean | null>(null);
+  const [hearing, setHearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"connecting" | "open" | "closed">("connecting");
   const ws = useRef<WebSocket | null>(null);
@@ -54,6 +61,17 @@ export default function Rescue() {
   const rec = useRef<ReturnType<typeof makeRecognition>>(null);
   const listenRef = useRef<() => void>(() => {});
   const micBusy = useRef(false); // true from mic start until it really ends: the re-entry guard
+  const recording = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    api<{ ok: boolean }>("/api/rescue/speech").then(
+      (r) => {
+        setMayaUp(r.ok);
+        if (r.ok) setEars("maya");
+      },
+      () => setMayaUp(false),
+    );
+  }, []);
 
   useEffect(() => {
     api<Shipment[]>("/api/rescue/shipments").then(setShipments, (e: Error) => setError(e.message));
@@ -110,6 +128,7 @@ export default function Rescue() {
       clearTimeout(timer);
       ws.current?.close();
       rec.current?.stop();
+      recording.current?.abort();
       stopSpeaking();
     };
   }, [handle]);
@@ -125,6 +144,7 @@ export default function Rescue() {
 
   const startCall = () => {
     rec.current?.stop();
+    recording.current?.abort();
     stopSpeaking();
     setError(null);
     setLines([]);
@@ -134,13 +154,13 @@ export default function Rescue() {
     if (sendJson({ type: "start", awb })) setWaiting(true);
   };
 
-  const say = (text: string) => {
+  const say = (text: string, heard?: Heard) => {
     const clean = text.trim();
     if (!clean || waiting || done || !stage) return;
     stopSpeaking(); // the customer talking over the agent: stop the agent's voice
     setError(null);
     if (sendJson({ type: "say", text: clean })) {
-      setLines((ls) => [...ls, { who: "customer", text: clean }]);
+      setLines((ls) => [...ls, { who: "customer", text: clean, heard }]);
       setWaiting(true);
     }
   };
@@ -154,7 +174,40 @@ export default function Rescue() {
     "language-not-supported": "This browser can't recognise this language. Type instead.",
   };
 
+  // Maya Transcribe path: record here, send the WAV to our server, get text back.
+  const listenWithMaya = async () => {
+    if (micBusy.current) return;
+    micBusy.current = true;
+    setError(null);
+    stopSpeaking();
+    const ctrl = new AbortController();
+    recording.current = ctrl;
+    setListening(true);
+    try {
+      const u = await recordUtterance({ signal: ctrl.signal });
+      setListening(false);
+      if (!u) return; // nobody spoke, or the call was restarted
+      setHearing(true);
+      const res = await fetch("/api/rescue/stt", { method: "POST", body: u.wav, headers: { "content-type": "audio/wav" } });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.detail ?? `HTTP ${res.status}`);
+      const afterSpeechMs = performance.now() - u.endedAt; // you stopped talking → text is back
+      if (body.text) say(body.text, { by: "maya", modelMs: body.ms, afterSpeechMs });
+      else setError("Maya Transcribe heard nothing. Press speak and try again, a little louder.");
+    } catch (e) {
+      setError((e as Error).name === "NotAllowedError" ? MIC_ERRORS["not-allowed"] : `Hearing failed: ${(e as Error).message}`);
+    } finally {
+      micBusy.current = false;
+      setListening(false);
+      setHearing(false);
+    }
+  };
+
   const listen = () => {
+    if (ears === "maya") {
+      void listenWithMaya();
+      return;
+    }
     // One recognizer at a time. Without this guard, stopping the agent's voice (below) fires its "ended"
     // event, which opens the mic AGAIN, and two recognizers fight over the microphone.
     if (micBusy.current) return;
@@ -172,7 +225,7 @@ export default function Rescue() {
     r.continuous = false;
     r.onresult = (ev) => {
       const results = Array.from(ev.results);
-      if (results[results.length - 1].isFinal) say(results.map((x) => x[0].transcript).join(""));
+      if (results[results.length - 1].isFinal) say(results.map((x) => x[0].transcript).join(""), { by: "chrome" });
     };
     r.onerror = (ev) => {
       // "no-speech": you were quiet for a few seconds. "aborted": we stopped it ourselves. Neither is a problem.
@@ -232,6 +285,14 @@ export default function Rescue() {
               <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
               hands-free (mic opens when the agent stops)
             </label>
+            <Field label="hearing (speech to text)" htmlFor="ears">
+              <select id="ears" className="field w-64" value={ears} onChange={(e) => setEars(e.target.value as Ears)}>
+                <option value="maya" disabled={!mayaUp}>
+                  Maya Transcribe (our server){mayaUp === false ? ": not running" : ""}
+                </option>
+                <option value="chrome">Chrome (Google's servers)</option>
+              </select>
+            </Field>
           </div>
 
           <ol className="mt-5 space-y-3" aria-label="conversation" aria-live="polite">
@@ -245,6 +306,12 @@ export default function Rescue() {
                 <li key={i} className="ml-auto max-w-[85%] rounded-[10px] border border-rule-2 bg-paper px-3 py-2 text-sm text-ink">
                   <span className="mb-1 block text-xs text-muted">customer</span>
                   {l.text}
+                  {l.heard && (
+                    <span className="readout mt-1 block text-xs text-muted">
+                      heard by {l.heard.by === "maya" ? "Maya Transcribe" : "Chrome"}
+                      {l.heard.afterSpeechMs !== undefined && ` · text ${Math.round(l.heard.afterSpeechMs)} ms after you stopped (model ${Math.round(l.heard.modelMs ?? 0)} ms)`}
+                    </span>
+                  )}
                 </li>
               ) : (
                 <li key={i} className="max-w-[92%] rounded-[10px] border border-rule bg-paper-3 px-3 py-2 text-sm">
@@ -275,11 +342,11 @@ export default function Rescue() {
           {inCall && (
             <div className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center gap-3">
-                <Button onClick={listen} disabled={listening || waiting || status !== "open"}>
+                <Button onClick={listen} disabled={listening || hearing || waiting || status !== "open"}>
                   {listening ? "listening" : "speak"}
                 </Button>
                 <span className="text-xs text-muted">
-                  {listening ? "your turn: speak now" : waiting ? "agent is thinking" : status === "open" ? "connected" : "reconnecting"}
+                  {listening ? "your turn: speak now" : hearing ? "Maya is transcribing" : waiting ? "agent is thinking" : status === "open" ? "connected" : "reconnecting"}
                 </span>
               </div>
               <form

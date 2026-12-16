@@ -19,10 +19,26 @@ Splitter cases (danda, decimals, `Rs.`, `?!`, new lines, empty input); one-chara
 |---|---|---|---|---|---|
 | keyword baseline (no AI) | scripted, wording the rules were written for | 10 / 10 | 10 / 10 | 10 / 10 | $0 |
 | keyword baseline (no AI) | scripted, **unseen wording** (`--script alt`) | **2 / 10** | 8 / 10 | 10 / 10 | $0 |
-| LLM (`anthropic/claude-haiku-5.5`) | LLM-played personas | pending | pending | pending | est. under $0.50, capped |
+| LLM (`anthropic/claude-haiku-5.5`) | LLM-played personas (Haiku), 10 × 3 repeats | **28 / 30 (93%)**, pass^3 **80%** | 28 / 30 | 30 / 30 | **$0.089** total |
 
 The first row is a pipeline check: the rules and those lines were written together. The second row is the honest baseline. The two escalation misses (wrong number said as "Yahan koi Sunita nahi rehti", a dispute said as "Maine kuch mangaya hi nahi tha") are the costly kind.
 
 Unit tests (free): 17 for the DMS tools (idempotency: the same key twice books once; full slot, wrong pincode, bad AWB fail cleanly), 22 for the agent (code-enforced rules, loop limit → human, empty reply → fallback, a fake OpenRouter for the LLM brain, the baseline on all 10 scripts, the scorer catching a wrong-number booking), 6 for the WebSocket.
 
 Found with one accidental live call (about 10 small Haiku calls, 2026-12-16): the model wrote a Devanagari landmark in Roman script ("Shiv mandir ke peeche"), so the scorer now accepts either script; and it asked for confirmation twice, so the prompt now says a yes to one exact slot is the confirmation (not yet re-measured).
+
+**Paid run, 2026-12-16** (`--brain llm --customer llm --repeats 3`): agent "thinking" per round p50 **1.42 s**, p95 **2.39 s** (OpenRouter, from India). The two failures, read from the transcripts:
+1. s03, run 1: on the opening turn the model called `escalate` with no arguments, got an error, then escalated *its own mistake*. Now **Rule 4**: no escalation before the customer has spoken.
+2. s04, run 2: the refusal was recorded correctly, then the LLM customer demanded a supervisor and the escalation **overwrote** REFUSED. Now an escalation sits next to an outcome instead of erasing it. The same call sent the driver a note before anything was agreed, so **Rule 5**: no driver note before a booking or address fix.
+Not re-measured after these fixes yet.
+
+## 6. Hearing: Maya Transcribe on the speech service (`speech/`)
+`maya-research/maya-transcribe` (0.8B, Apache-2.0), Apple M4, MPS, float32, warm. Test clips are **synthetic** (macOS voices), so this is a smoke test, not accuracy:
+
+| clip | audio | transcribe time (steady) | result |
+|---|---|---|---|
+| Hindi, Devanagari | 3.7 s | ~1.46–1.52 s (first after idle: 2–6 s) | exact |
+| English | 4.5 s | ~0.55 s | one word off ("order" for "ordered") |
+| Hinglish read by the Hindi Mac voice | 4.5 s | ~1.1 s | wrong, but the synthetic voice mispronounced the Roman text |
+
+Hindi is slower because the model writes the transcript token by token, and Devanagari takes more tokens. On a laptop, transcribing alone uses more than the 1 s budget, so latency is measured on a RunPod GPU in M3.
