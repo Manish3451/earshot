@@ -81,8 +81,19 @@ LANDMARK = ["near", "opposite", "behind", "paas", "samne", "saamne", "peeche", "
 NOTE = ["guard", "gate", "watchman", "neighbour", "padosi", "reception", "गार्ड", "गेट", "पड़ोसी"]
 # Chrome's en-IN speech recognition often writes Hinglish words as English ones: "kal" → "call",
 # "parso" → "Paso". The baseline can only cope by listing the mishearings it has seen.
-DAYS = {"kal": 1, "call": 1, "cal": 1, "tomorrow": 1, "कल": 1,
-        "parson": 2, "parso": 2, "paso": 2, "parsons": 2, "day after": 2, "परसों": 2}
+DAYS = {
+    "kal": 1,
+    "call": 1,
+    "cal": 1,
+    "tomorrow": 1,
+    "कल": 1,
+    "parson": 2,
+    "parso": 2,
+    "paso": 2,
+    "parsons": 2,
+    "day after": 2,
+    "परसों": 2,
+}
 HOURS = {
     "subah": 10,
     "morning": 10,

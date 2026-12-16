@@ -1,0 +1,16 @@
+[project]
+name = "earshot-speech"
+version = "0.1.0"
+description = "Speech service: Maya Transcribe (speech to text) now, Maya 2 Native (text to speech) on a GPU"
+requires-python = ">=3.12,<3.13"
+# Pinned to what the Maya Transcribe model card validated (Python 3.12, macOS MPS and CUDA).
+dependencies = [
+  "transformers==5.20.2", "torch==2.15.0", "accelerate==1.15.0", "soundfile==0.14.0", "librosa==1.0.0",
+  "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "numpy",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.7", "httpx==0.29.0"]
+
+[tool.ruff]
+line-length = 120

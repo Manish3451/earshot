@@ -135,6 +135,7 @@ class Toolbox:
     call_id: str
     stage: str = "VERIFY"
     events: list[ToolEvent] = field(default_factory=list)
+    customer_spoke: bool = False  # set by the agent loop once the customer has said anything
 
     @property
     def awb(self) -> str:
@@ -148,9 +149,10 @@ class Toolbox:
     def finished(self) -> bool:
         return self.stage in ("CLOSE", "ESCALATE")
 
-    def run(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    def run(self, name: str, args: dict[str, Any], by_system: bool = False) -> dict[str, Any]:
+        """by_system=True: our own code calling (e.g. the hand-over safety net). The rules guard the MODEL."""
         start = time.perf_counter()
-        result = self._dispatch(name, args)
+        result = self._dispatch(name, args) if by_system else (self._check_rules(name) or self._dispatch(name, args))
         self.events.append(ToolEvent(name, args, result, round((time.perf_counter() - start) * 1000, 2)))
         return result
 
@@ -159,9 +161,6 @@ class Toolbox:
             return {"ok": False, "error": "your tool arguments were not valid JSON; try again"}
         if self.finished:
             return {"ok": False, "error": "the call is over"}
-        # Rule 1: nothing changes until we know we are talking to the right person.
-        if name in WRITE_TOOLS and self.stage == "VERIFY":
-            return {"ok": False, "error": "confirm you are speaking to the customer first (set_stage EXPLAIN)"}
         try:
             if name == "set_stage":
                 return self._set_stage(str(a.get("stage", "")))
@@ -185,6 +184,23 @@ class Toolbox:
         except (KeyError, TypeError, ValueError) as e:
             return {"ok": False, "error": f"bad arguments for {name}: {e}"}
         return {"ok": False, "error": f"unknown tool {name}"}
+
+    def _check_rules(self, name: str) -> dict[str, Any] | None:
+        """Rules the model cannot break. None = allowed."""
+        # Rule 1: nothing changes until we know we are talking to the right person.
+        if name in WRITE_TOOLS and self.stage == "VERIFY":
+            return {"ok": False, "error": "confirm you are speaking to the customer first (set_stage EXPLAIN)"}
+        # Rule 4: nothing to escalate before the customer has said a word. (Found in the paid eval: the model
+        # escalated its own malformed tool call on the opening turn.)
+        if name == "escalate" and not self.customer_spoke:
+            return {"ok": False, "error": "the customer has not spoken yet; greet them first"}
+        # Rule 5: a driver note only makes sense once a delivery is booked or the address is fixed.
+        # (Found in the paid eval: a note saying "arranging redelivery" before anything was agreed.)
+        if name == "notify_driver" and not any(
+            e.name in ("reschedule", "update_address") and e.result.get("ok") for e in self.events
+        ):
+            return {"ok": False, "error": "nothing is booked or fixed yet; tell the driver after that"}
+        return None
 
     def _set_stage(self, stage: str) -> dict[str, Any]:
         """Rule 2: stages only move forward. Rule 3: no CLOSE until something was actually done."""

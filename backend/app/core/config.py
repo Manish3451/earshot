@@ -29,6 +29,8 @@ class Settings(BaseSettings):
 
     # Rescue agent brain: "keyword" (free, no AI), "llm" (paid calls), or "auto" (llm if a key is set).
     rescue_brain: str = "keyword"
+    # The speech service (speech/ folder): Maya Transcribe now, Maya 2 Native later. Your Mac now, RunPod later.
+    speech_url: str = "http://localhost:8100"
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

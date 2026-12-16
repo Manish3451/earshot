@@ -174,6 +174,8 @@ class RescueCall:
         self.turns += 1
         self._turn_start = len(self.toolbox.events)
         self.messages.append({"role": "user", "content": customer_text if customer_text else OPENING})
+        if customer_text:
+            self.toolbox.customer_spoke = True
         think_ms: list[float] = []
         cost = 0.0
         say = ""
@@ -210,7 +212,8 @@ class RescueCall:
     def _hand_over(self, why: str) -> str:
         if not self.done:
             history = " | ".join(m["content"] for m in self.messages if m["role"] == "user" and m["content"] != OPENING)
-            self.toolbox.run("escalate", {"reason": "other", "summary": f"{why}. Customer said: {history[-400:]}"})
+            summary = f"{why}. Customer said: {history[-400:] or '(nothing yet)'}"
+            self.toolbox.run("escalate", {"reason": "other", "summary": summary}, by_system=True)
         say = "Main aapko hamari team se connect kar raha hoon, woh aapko jaldi call karenge."
         self.messages.append({"role": "assistant", "content": say})
         return say

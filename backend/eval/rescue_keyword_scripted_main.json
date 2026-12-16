@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-16T09:27:18+00:00",
+ "finished_at": "2026-12-16T10:28:27+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -76,7 +76,7 @@
           "ok": true,
           "stage": "EXPLAIN"
          },
-         "ms": 0.0
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -129,7 +129,7 @@
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.04
         },
         {
          "name": "set_stage",
@@ -164,7 +164,7 @@
           "day": "2026-12-17",
           "window": "17:00-19:00"
          },
-         "ms": 0.06
+         "ms": 0.07
         },
         {
          "name": "set_stage",
@@ -727,7 +727,7 @@
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -857,7 +857,7 @@
       0.0,
       0.1,
       0.1,
-      0.1,
+      0.0,
       0.0
      ],
      "transcript": [
@@ -915,7 +915,7 @@
           "awb": "AWB1004",
           "status": "ESCALATED"
          },
-         "ms": 0.09
+         "ms": 0.02
         }
        ]
       }
@@ -952,7 +952,7 @@
       0.1,
       0.1,
       0.1,
-      0.2
+      0.1
      ],
      "transcript": [
       {
@@ -1029,7 +1029,7 @@
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -1064,7 +1064,7 @@
           "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "notify_driver",
@@ -1075,7 +1075,7 @@
           "ok": true,
           "driver_id": 1
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -1194,7 +1194,7 @@
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",

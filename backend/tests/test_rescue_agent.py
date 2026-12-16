@@ -101,10 +101,46 @@ async def test_a_retried_booking_in_the_same_call_books_once(dms):
 
 
 async def test_driver_note_goes_to_this_shipments_driver(dms):
-    call = call_with(dms, [[("set_stage", {"stage": "UPDATE"}), ("notify_driver", {"message": "guard at B-wing"})]])
-    await call.turn("haan")
+    steps = [
+        [
+            ("set_stage", {"stage": "CONFIRM"}),
+            ("reschedule", {"slot_id": slot(dms, 17)}),
+            ("notify_driver", {"message": "guard at B-wing"}),
+        ],
+        "Done",
+    ]
+    await call_with(dms, steps).turn("haan")
     note = dms.conn.execute("SELECT driver_id, message FROM driver_notes").fetchone()
     assert note["driver_id"] == 1 and "AWB1001" in note["message"]
+
+
+async def test_no_driver_note_before_anything_is_booked_or_fixed(dms):
+    """Found in the paid eval: a note about 'arranging redelivery' before anything was agreed."""
+    t = await call_with(dms, [[("set_stage", {"stage": "EXPLAIN"}), ("notify_driver", {"message": "x"})], "ok"]).turn(
+        "haan"
+    )
+    assert t.tools[1].result["ok"] is False and "booked" in t.tools[1].result["error"]
+
+
+async def test_no_escalation_before_the_customer_speaks(dms):
+    """Found in the paid eval: the model escalated its own broken tool call on the opening turn."""
+    t = await call_with(dms, [[("escalate", {"reason": "other", "summary": "oops"})], "Namaste!"]).turn(None)
+    assert t.tools[0].result["ok"] is False and not t.done
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
+
+
+async def test_escalating_after_a_refusal_keeps_the_refusal_visible(dms):
+    steps = [
+        [
+            ("set_stage", {"stage": "RESOLVE"}),
+            ("mark_refused", {"reason": "ordered by mistake"}),
+            ("escalate", {"reason": "other", "summary": "Wants a supervisor to confirm no payment is due."}),
+        ],
+        "ok",
+    ]
+    await call_with(dms, steps, awb="AWB1003").turn("I don't want it, get me a supervisor")
+    assert dms.get_shipment("AWB1003")["shipment"]["status"] == "REFUSED"
+    assert dms.conn.execute("SELECT COUNT(*) FROM escalations").fetchone()[0] == 1
 
 
 async def test_bad_tool_arguments_come_back_as_an_error_not_a_crash(dms):

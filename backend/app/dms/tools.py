@@ -142,5 +142,10 @@ class DMS:
             return _fail(f"no shipment with AWB {awb}")
         with self.conn:
             self.conn.execute("INSERT INTO escalations (awb, reason, summary) VALUES (?, ?, ?)", (awb, reason, summary))
-            self.conn.execute("UPDATE shipments SET status = 'ESCALATED' WHERE awb = ?", (awb,))
-        return {"ok": True, "awb": awb, "status": "ESCALATED"}
+            # Only an UNRESOLVED case becomes ESCALATED. A refusal or booking already made stays visible
+            # to the human; the escalation row sits next to it instead of erasing it.
+            self.conn.execute(
+                "UPDATE shipments SET status = 'ESCALATED' WHERE awb = ? AND status = 'FAILED_ATTEMPT'", (awb,)
+            )
+        status = self.conn.execute("SELECT status FROM shipments WHERE awb = ?", (awb,)).fetchone()["status"]
+        return {"ok": True, "awb": awb, "status": status}
