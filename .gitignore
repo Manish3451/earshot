@@ -10,3 +10,4 @@ backend/static/
 *.log
 .DS_Store
 backend/eval/results_simulated.json
+*.tsbuildinfo
