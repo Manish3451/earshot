@@ -11,6 +11,7 @@ Runs on CUDA (RunPod), Apple Silicon (MPS, float32, as validated on the model ca
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 
@@ -48,6 +49,25 @@ class MayaTranscriber:
         self.model = AutoModelForMultimodalLM.from_pretrained(model_id, dtype=self.dtype, trust_remote_code=False)
         self.model.to(self.device).eval()
         self.load_s = time.perf_counter() - start
+        self.warm_s = 0.0
+        if self.device == "cuda" and os.environ.get("STT_COMPILE", "1") == "1":
+            self._make_fast()
+
+    def _make_fast(self) -> None:
+        """CUDA graphs: ~6x faster on an RTX 4090 (Hindi 3.7 s clip: 1,780 → 303 ms, same text).
+
+        Plain generate() makes Python launch hundreds of tiny GPU jobs for every token written, and the GPU
+        waits on Python between them (36 ms per token, measured). A *static* KV cache has a fixed shape, so
+        transformers can torch.compile the step and record it as a CUDA graph: one replay per token.
+        Compiling takes ~45 s, so we pay it here, at startup, with clips of several lengths,
+        never during a call.
+        """
+        self.model.generation_config.cache_implementation = "static"
+        start = time.perf_counter()
+        rng = np.random.default_rng(0)
+        for seconds in (1, 3, 6, 12):  # different lengths → different prompt sizes; compile each shape family now
+            self.transcribe((rng.standard_normal(seconds * SAMPLE_RATE) * 0.01).astype(np.float32))
+        self.warm_s = time.perf_counter() - start
 
     @torch.inference_mode()
     def transcribe(self, audio: np.ndarray, style: str = "mixed", language: str = "Hindi") -> Transcript:

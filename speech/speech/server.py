@@ -41,7 +41,8 @@ MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
 async def lifespan(app: FastAPI):
     app.state.stt = MayaTranscriber()  # load once (seconds), not per request
     app.state.voice = make_voice()
-    log.warning("Maya Transcribe ready on %s (loaded in %.1f s)", app.state.stt.device, app.state.stt.load_s)
+    stt = app.state.stt
+    log.warning("Maya Transcribe ready on %s (load %.1f s, warm-up %.1f s)", stt.device, stt.load_s, stt.warm_s)
     yield
 
 

@@ -70,5 +70,7 @@ class Maya2Voice:
 def make_voice() -> MacSayVoice | Maya2Voice:
     backend = os.environ.get("TTS_BACKEND", "say")
     if backend == "maya2":
-        return Maya2Voice(os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita"))
+        return Maya2Voice(
+            os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita")
+        )
     return MacSayVoice()

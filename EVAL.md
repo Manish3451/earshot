@@ -59,3 +59,23 @@ Ping Mac → pod: 198 ms min, 243 ms average.
 - **Voice is solved:** 30 ms to first audio, and a 4.5 s sentence is made in under 1 s (about 6× faster than real time).
 - **Hearing is not:** the GPU transcribes no faster than the M4. The time grows with the number of tokens written (Hindi > English), which points at the token-by-token `generate` loop (per-step overhead), not raw GPU power. That is the next thing to fix: faster decoding (static KV cache + torch.compile, or a vLLM server), or streaming recognition.
 - **Distance costs ~250 ms per round trip.** In production the app server runs next to the GPU, and only the caller's audio crosses the distance once.
+
+### 7b. Faster hearing: CUDA graphs (same day)
+Profiling the transcriber on the pod: listening to the audio + the first token took ~60 ms, then **36.5 ms for every further token** (Hindi clip: 48 tokens). The GPU was waiting on Python between hundreds of tiny jobs per token. A static KV cache lets transformers `torch.compile` each step into a CUDA graph (`STT_COMPILE=1`, on by default on CUDA; warm-up at startup ~90 s).
+
+| clip | plain `generate` | CUDA graphs | text |
+|---|---|---|---|
+| Hindi 3.7 s | 1,780 ms | **303 ms** | identical |
+| English 4.5 s | 661 ms | **150 ms** | identical |
+| Hinglish 4.5 s | 1,383 ms | **239 ms** | identical |
+
+Clip lengths not seen in warm-up (1.7–14 s): 130–750 ms, no recompile spikes (first call at most ~60 ms slower).
+
+### 7c. Whole turn, app next to the GPU (D6, first numbers)
+Backend + speech service + Maya 2 on the same pod (`speech/runpod/start_app.sh`), keyword brain (no AI), Hindi clip streamed in real time over the WebSocket, 5 calls. Times after the 700 ms silence window:
+
+| hearing | agent | first audio sent |
+|---|---|---|
+| 282–353 ms | 1–6 ms | **313–390 ms (median 330)** |
+
+So about **1.03 s** from the end of speech to the first audio leaving the server, of which 700 ms is the fixed silence window (D2 target). With the backend on the Mac instead, hearing took 1.6–5 s: uploading each recording in one burst over a 240 ms link. Production keeps the app next to the GPU.
