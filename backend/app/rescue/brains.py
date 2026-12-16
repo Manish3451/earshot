@@ -28,11 +28,15 @@ class LLMBrain:
 
     def __init__(self, llm: LLMClient, model: str | None = None):
         self.llm = llm
-        self.name = model or llm.settings.llm_model
+        self.name = model or llm.settings.rescue_model
+        # Thinking first = silence on the phone. "off" asks the model to answer straight away.
+        self.reasoning = {"enabled": False} if llm.settings.rescue_reasoning == "off" else None
 
     async def think(self, call: RescueCall) -> LLMResult:
         messages = [{"role": "system", "content": call.system_prompt()}, *call.messages]
-        return await self.llm.chat(messages, model=self.name, tools=TOOL_SPECS, temperature=0.2, max_tokens=300)
+        return await self.llm.chat(
+            messages, model=self.name, tools=TOOL_SPECS, temperature=0.2, max_tokens=300, reasoning=self.reasoning
+        )
 
 
 # ---------------------------------------------------------------------------------------------

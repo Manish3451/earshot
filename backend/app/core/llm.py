@@ -100,6 +100,7 @@ class LLMClient:
         temperature: float = 0.0,
         max_tokens: int = 800,
         json_mode: bool = False,
+        reasoning: dict[str, Any] | None = None,
     ) -> LLMResult:
         if not self.configured:
             raise LLMError("LLM_API_KEY is not set (see .env.example)")
@@ -115,6 +116,8 @@ class LLMClient:
             payload["tools"] = tools
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if reasoning is not None:
+            payload["reasoning"] = reasoning  # OpenRouter's switch for "thinking" models
 
         data, latency_ms = await self._post_with_retries(payload)
         try:

@@ -275,3 +275,25 @@ async def test_baseline_verify_and_ask_for_a_slot_in_one_sentence(dms):
     assert call.stage == "CONFIRM" and "बुक" in t.say
     t = await call.turn("हाँ")
     assert t.done and dms.get_shipment("AWB1002")["shipment"]["status"] == "RESCHEDULED"
+
+
+async def test_llm_brain_uses_rescue_model_with_reasoning_off():
+    """The rescue agent asks DeepSeek (by default) to answer without hidden thinking. No network call."""
+    from types import SimpleNamespace
+
+    from app.rescue.brains import LLMBrain
+
+    sent: dict = {}
+
+    class FakeLLM:
+        settings = SimpleNamespace(rescue_model="deepseek/deepseek-v4.1-flash-1214", rescue_reasoning="off")
+
+        async def chat(self, messages, **kw):
+            sent.update(kw)
+            return None
+
+    brain = LLMBrain(FakeLLM())  # type: ignore[arg-type]
+    await brain.think(SimpleNamespace(system_prompt=lambda: "sys", messages=[]))  # type: ignore[arg-type]
+    assert brain.name == "deepseek/deepseek-v4.1-flash-1214"
+    assert sent["model"] == brain.name
+    assert sent["reasoning"] == {"enabled": False}

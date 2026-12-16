@@ -3,7 +3,8 @@
     uv run python -m eval.rescue_eval                                   # free: keyword baseline + scripted customers
     uv run python -m eval.rescue_eval --script alt                      # free: same cases, wording the rules never saw
     uv run python -m eval.rescue_eval --brain llm --customer llm        # paid: LLM agent vs LLM-played customers
-    uv run python -m eval.rescue_eval --brain llm --customer llm --repeats 3 --models anthropic/claude-haiku-5.5
+    uv run python -m eval.rescue_eval --brain llm --customer llm --repeats 3 \
+        --models deepseek/deepseek-v4.1-flash-1214,anthropic/claude-haiku-5.5
 
 Every scenario gets a brand-new database, so calls can't affect each other. The scorer never reads the
 conversation's words: it checks the FINAL STATE of the delivery system (status, slot, landmark, driver note,
@@ -198,7 +199,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--brain", choices=["keyword", "llm"], default="keyword")
     p.add_argument("--customer", choices=["scripted", "llm"], default="scripted")
-    p.add_argument("--models", default=get_settings().llm_model, help="comma-separated, for --brain llm")
+    p.add_argument("--models", default=get_settings().rescue_model, help="comma-separated, for --brain llm")
     p.add_argument("--customer-model", default="", help="model that plays the customer (default: LLM_MODEL)")
     p.add_argument("--script", choices=["main", "alt"], default="main", help="scripted customers: which wording")
     p.add_argument("--repeats", type=int, default=1)
