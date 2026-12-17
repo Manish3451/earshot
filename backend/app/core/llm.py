@@ -207,8 +207,10 @@ class LLMClient:
         temperature: float = 0.0,
         max_tokens: int = 800,
         reasoning: dict[str, Any] | None = None,
+        on_tool: Callable[[str], Awaitable[None]] | None = None,
     ) -> LLMResult:
         """Like chat(), but words go to on_text AS THEY ARE WRITTEN, so speech can start early.
+        on_tool gets a tool's NAME the moment it appears, long before its arguments are finished.
 
         Server-sent events: each line "data: {...}" carries a small delta. Text arrives as delta.content;
         a tool call arrives in pieces (delta.tool_calls[i]: first id + name, then bits of the JSON arguments),
@@ -259,6 +261,8 @@ class LLMClient:
                             p = parts.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
                             p["id"] = tc.get("id") or p["id"]
                             fn = tc.get("function") or {}
+                            if fn.get("name") and not p["name"] and on_tool is not None:
+                                await on_tool(fn["name"])  # e.g. "reschedule": the voice can react now
                             p["name"] = fn.get("name") or p["name"]
                             p["arguments"] += fn.get("arguments") or ""
         except httpx.HTTPError as e:

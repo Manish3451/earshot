@@ -39,7 +39,8 @@ class LLMBrain:
         messages = [{"role": "system", "content": call.system_prompt()}, *call.messages]
         kw: dict[str, Any] = {"model": self.name, "tools": TOOL_SPECS, "temperature": 0.2, "max_tokens": 300}
         if on_text is not None:  # live call: stream, so the voice can start on the first sentence
-            return await self.llm.chat_stream(messages, on_text, reasoning=self.reasoning, **kw)
+            on_tool = getattr(call, "on_tool", None)  # set by RescueCall.turn on live calls
+            return await self.llm.chat_stream(messages, on_text, reasoning=self.reasoning, on_tool=on_tool, **kw)
         return await self.llm.chat(messages, reasoning=self.reasoning, **kw)
 
 

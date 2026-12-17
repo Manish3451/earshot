@@ -101,8 +101,13 @@ async def test_chat_stream_passes_words_on_early_and_glues_tool_calls_back_toget
     async def on_text(p: str) -> None:
         pieces.append(p)
 
-    r = await llm.chat_stream([{"role": "user", "content": "hi"}], on_text, tools=[{"type": "function"}])
-    assert pieces == ["Ek ", "minute। "]
+    async def on_tool(name: str) -> None:
+        pieces.append(f"<{name} started>")
+
+    r = await llm.chat_stream(
+        [{"role": "user", "content": "hi"}], on_text, tools=[{"type": "function"}], on_tool=on_tool
+    )
+    assert pieces == ["Ek ", "minute। ", "<get_slots started>"]  # once, before its arguments arrived
     assert r.content == "Ek minute। " and r.first_text_ms is not None
     assert [(t.id, t.name, t.arguments) for t in r.tool_calls] == [("c1", "get_slots", {"day": 1})]
     assert r.message["tool_calls"][0]["function"] == {"name": "get_slots", "arguments": '{"day": 1}'}

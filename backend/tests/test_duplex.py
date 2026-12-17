@@ -30,8 +30,9 @@ def utterance(speech_ms: int = 800) -> bytes:
 def test_one_utterance_gives_start_then_end_with_the_audio():
     ep = EnergyEndpointer()
     events = ep.feed(utterance(800))
-    assert [e.kind for e in events] == ["speech_start", "speech_end"]
-    end = events[1]
+    assert [e.kind for e in events] == ["speech_start", "maybe_end", "speech_end"]
+    end = events[2]
+    assert events[1].pause == end.pause  # the early transcript can be used: nothing was said after it
     assert 750 <= end.speech_ms <= 850
     seconds = len(end.audio) / 2 / RATE
     assert 0.8 + 0.6 <= seconds <= 0.3 + 0.8 + 0.8  # pre-roll + speech + the silence window
@@ -41,7 +42,7 @@ def test_feeding_in_tiny_pieces_gives_the_same_result():
     ep = EnergyEndpointer()
     audio = utterance(600)
     events = [e for i in range(0, len(audio), 100) for e in ep.feed(audio[i : i + 100])]  # 50-sample pieces
-    assert [e.kind for e in events] == ["speech_start", "speech_end"]
+    assert [e.kind for e in events] == ["speech_start", "maybe_end", "speech_end"]
 
 
 def test_a_short_blip_is_not_speech():
@@ -53,8 +54,16 @@ def test_a_short_blip_is_not_speech():
 def test_a_pause_shorter_than_the_silence_window_keeps_the_turn_open():
     ep = EnergyEndpointer(silence_ms=700)
     events = ep.feed(quiet(300) + tone(500) + quiet(400) + tone(500) + quiet(900))  # "kal... shaam"
-    assert [e.kind for e in events] == ["speech_start", "speech_end"]
-    assert events[1].speech_ms >= 950
+    assert [e.kind for e in events] == ["speech_start", "maybe_end", "maybe_end", "speech_end"]
+    assert events[3].speech_ms >= 950
+    assert events[1].pause != events[3].pause  # "kal..." was a guess too early: never used
+    assert events[2].pause == events[3].pause
+    assert len(events[2].audio) > len(events[1].audio)
+
+
+def test_early_end_can_be_switched_off():
+    ep = EnergyEndpointer(early_ms=0)
+    assert [e.kind for e in ep.feed(utterance(600))] == ["speech_start", "speech_end"]
 
 
 # ---- a live call, end to end ------------------------------------------------------------------
@@ -118,6 +127,7 @@ def test_a_live_call_hears_thinks_and_speaks(client):
         ws.send_bytes(utterance())
         msgs, _ = read_until(ws, "ended")
     timings = next(m for m in msgs if m["type"] == "turn_timings")["timings"]
+    assert timings.pop("early_stt") is True  # transcribing started at 200 ms of quiet, and was used
     assert set(timings) == {
         "endpoint_wait_ms",
         "stt_ms",
@@ -188,9 +198,9 @@ def test_silero_hears_a_real_sentence_and_ends_the_turn_about_400_ms_after():
     speech = speech_clip()
     lead, tail = quiet(500), quiet(1500)
     events = feed_in_frames(SileroEndpointer(), lead + speech + tail)
-    kinds = [e.kind for e, _ in events]
+    kinds = [e.kind for e, _ in events if e.kind != "maybe_end"]  # "maybe" fires at pauses; only the end counts
     assert kinds == ["speech_start", "speech_end"]
-    end_event, at = events[1]
+    end_event, at = next(x for x in events if x[0].kind == "speech_end")
     assert len(end_event.audio) > len(speech) * 0.8  # the utterance came back whole
     speech_ends_at = (len(lead) + len(speech)) / 2 / RATE
     assert kinds.count("speech_end") == 1  # the 288 ms pause mid-sentence did NOT split the turn
@@ -268,7 +278,7 @@ def test_the_voice_starts_on_the_first_sentence_while_the_ai_is_still_writing(cl
         assert len(fake.spoken) == 2 and fake.spoken[0].startswith("नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ")
         ws.send_bytes(utterance())
         msgs, audio = read_until(ws, "listening")
-    assert fake.spoken[2:] == ["जी।", "जी राहुल जी, धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]  # ack first
+    assert fake.spoken[2:] == ["जी।", "जी राहुल जी", "धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]  # ack first
     assert fake.spoken_at[3] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
     turn = next(m for m in msgs if m["type"] == "agent")["turn"]
     assert turn["say"].startswith("जी राहुल जी") and turn["first_text_ms"] == 1.0

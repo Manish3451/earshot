@@ -25,11 +25,17 @@ JOINERS = set("kyunki kyonki lekin magar क्योंकि लेकिन �
 
 class SentenceSplitter:
     def __init__(
-        self, max_chars: int = 160, soft_after: int = 90, early_first: bool = False, first_min_chars: int = 25
+        self,
+        max_chars: int = 160,
+        soft_after: int = 90,
+        early_first: bool = False,
+        first_min_chars: int = 25,
+        pause_min_chars: int = 10,
     ):
         self.buf = ""
         self.emitted = 0
         self.early_first, self.first_min_chars = early_first, first_min_chars
+        self.pause_min_chars = pause_min_chars
         self.max_chars = max_chars  # force a cut beyond this many characters
         self.soft_after = soft_after  # when forcing, prefer a comma after this many
 
@@ -56,10 +62,10 @@ class SentenceSplitter:
         b = self.buf
         early = self.early_first and self.emitted == 0
         for i, ch in enumerate(b):
-            if early and i >= self.first_min_chars and i + 1 < len(b) and b[i + 1].isspace():
-                if ch in PAUSES:
-                    return i + 1  # "Ji Rahul ji, aapka parcel…" → speak "Ji Rahul ji," now
-                if not ch.isspace():
+            if early and i + 1 < len(b) and b[i + 1].isspace():
+                if ch in PAUSES and i >= self.pause_min_chars:
+                    return i + 1  # "जी राहुल जी, आपका पार्सल…" → speak "जी राहुल जी," now (a comma is a real pause)
+                if not ch.isspace() and i >= self.first_min_chars:
                     word_start = b.rfind(" ", 0, i) + 1
                     if b[word_start : i + 1].lower() in JOINERS and word_start > self.first_min_chars:
                         return word_start  # "…nahi ho paya kyunki …" → speak "…nahi ho paya" now

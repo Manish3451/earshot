@@ -446,8 +446,8 @@ async def test_a_silent_booking_round_gets_a_filler_at_once(dms):
         spoken.append(piece)
 
     t = await call.turn("haan 5 se 7 kar dijiye", on_say)
-    assert spoken[0] == "जी, एक सेकंड।"  # said while the booking ran and the model wrote its answer
-    assert "".join(spoken).startswith("जी, एक सेकंड। Ho gaya") and t.say.startswith("जी, एक सेकंड। Ho gaya")
+    assert spoken[0] == "बस एक सेकंड।"  # said while the booking ran and the model wrote its answer
+    assert "".join(spoken).startswith("बस एक सेकंड। Ho gaya") and t.say.startswith("बस एक सेकंड। Ho gaya")
 
 
 async def test_no_filler_when_the_model_already_spoke_or_is_the_free_rules_brain(dms):

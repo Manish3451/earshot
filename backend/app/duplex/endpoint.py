@@ -26,9 +26,10 @@ SILERO_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 
 @dataclass
 class Event:
-    kind: str  # "speech_start" | "speech_end"
-    audio: bytes = b""  # speech_end: the whole utterance (int16 PCM), including a little before the start
+    kind: str  # "speech_start" | "maybe_end" | "speech_end"
+    audio: bytes = b""  # the utterance so far (int16 PCM), including a little before the start
     speech_ms: float = 0.0
+    pause: int = 0  # a speech_end with the same pause number as a maybe_end ended at that same pause
 
 
 @dataclass
@@ -40,6 +41,7 @@ class Endpointer:
     preroll_ms: int = 300  # keep this much audio from just before speech_start, so the first syllable survives
     max_ms: int = 25_000  # the transcriber takes at most 30 s
     chunk: int = 320  # samples per judgement (20 ms)
+    early_ms: int = 200  # this much quiet = "maybe done": the caller may start transcribing early (0 = off)
 
     _pending: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int16))
     _pre: list[np.ndarray] = field(default_factory=list)
@@ -47,6 +49,8 @@ class Endpointer:
     _speaking: bool = False
     _voiced: int = 0  # chunks judged speech, in this utterance
     _quiet: int = 0  # chunks of non-speech since the last speech chunk
+    _pause: int = 0  # counts pauses; never reset, so an old maybe_end can never match a later speech_end
+    _early_sent: bool = False
 
     @property
     def speaking(self) -> bool:
@@ -68,7 +72,7 @@ class Endpointer:
         return events
 
     def reset(self) -> None:
-        self._utt, self._speaking, self._voiced, self._quiet = [], False, 0, 0
+        self._utt, self._speaking, self._voiced, self._quiet, self._early_sent = [], False, 0, 0, False
 
     def is_speech(self, chunk: np.ndarray) -> bool:
         raise NotImplementedError
@@ -87,18 +91,25 @@ class Endpointer:
         if speech:
             self._voiced += 1
             self._quiet = 0
+            if self._early_sent:  # they kept talking: that "maybe" was wrong
+                self._pause, self._early_sent = self._pause + 1, False
         else:
             self._quiet += 1
         too_long = len(self._utt) * self.chunk_ms >= self.max_ms
-        if self._quiet * self.chunk_ms < self.silence_ms and not too_long:
-            return None
         speech_ms = self._voiced * self.chunk_ms
-        audio = np.concatenate(self._utt).tobytes()
+        if self._quiet * self.chunk_ms < self.silence_ms and not too_long:
+            early = 0 < self.early_ms < self.silence_ms and self._quiet == round(self.early_ms / self.chunk_ms)
+            if early and speech_ms >= self.min_speech_ms:
+                self._early_sent = True
+                return Event("maybe_end", np.concatenate(self._utt).tobytes(), speech_ms, self._pause)
+            return None
+        audio, pause = np.concatenate(self._utt).tobytes(), self._pause
         self.reset()
         self._pre = []
+        self._pause += 1
         if speech_ms < self.min_speech_ms:
-            return Event("speech_end", b"", speech_ms)  # a blip: the caller ignores empty audio
-        return Event("speech_end", audio, speech_ms)
+            return Event("speech_end", b"", speech_ms, pause)  # a blip: the caller ignores empty audio
+        return Event("speech_end", audio, speech_ms, pause)
 
 
 @dataclass

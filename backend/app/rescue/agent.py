@@ -43,7 +43,7 @@ GREETING = {
 }
 # Said at once when the model's first reply is a tool that changes something and has no words: the customer hears
 # something while the model waits for the tool and writes its answer (~0.6 s), instead of silence.
-FILLER = {"en": "Sure, one moment.", "hi": "जी, एक सेकंड।"}
+FILLER = {"en": "One moment.", "hi": "बस एक सेकंड।"}  # follows the instant "जी।", so it does not repeat it
 
 LANGUAGE = {
     # Devanagari for Hindi AND Hinglish: the voice (Maya 2) guesses the language from the script, so Hindi written in
@@ -251,6 +251,13 @@ class RescueCall:
         cost = 0.0
         said: list[str] = []  # the model's words from EVERY round (words may come with a tool call, e.g. set_stage)
         extra = ""  # words the code adds (hand-over, fallback), never streamed
+
+        async def on_tool(name: str) -> None:
+            # The model has STARTED writing a booking (its arguments take ~0.5 s more): fill the silence now.
+            if name in WRITE_TOOLS and not streamed and not self.brain.simulated:
+                await on_text(FILLER[lang])
+
+        self.on_tool = on_tool if on_say is not None else None
         for _ in range(MAX_STEPS):
             new_round = True
             r = await (self.brain.think(self) if on_say is None else self.brain.think(self, on_text))
@@ -266,6 +273,7 @@ class RescueCall:
             changes = any(tc.name in WRITE_TOOLS for tc in r.tool_calls)
             if on_say is not None and changes and not streamed and not self.brain.simulated:
                 await on_text(FILLER[lang])  # live call, silent so far: say something while the tool runs
+            if any(FILLER[lang] in piece for piece in streamed) and FILLER[lang] not in said:
                 said.append(FILLER[lang])
             asked = "?" in ("".join(streamed) or " ".join(said))  # the agent asked the customer something
             wait_for_answer = False

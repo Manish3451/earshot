@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 SendBytes = Callable[[bytes], Awaitable[None]]
 PLAYBACK_MARGIN_S = 0.25  # the browser's own buffering before sound comes out
-# Short lines that come back again and again (the greeting's first sentence, "जी, एक सेकंड।") are made once and
+# Short lines that come back again and again (the greeting's first sentence, "बस एक सेकंड।") are made once and
 # replayed from memory. Keyed by speech adapter, text and language, so a new voice never replays an old one's audio.
 AUDIO_CACHE: OrderedDict[tuple[str, str, str], list[bytes]] = OrderedDict()
 AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
@@ -67,6 +67,7 @@ class DuplexSession:
         self.send_json, self.send_bytes = send_json, send_bytes
         self.endpointer = endpointer or make_endpointer()
         self.reply: asyncio.Task[None] | None = None  # the agent's current reply, if any
+        self.early: tuple[int, asyncio.Task[dict]] | None = None  # (pause number, transcript started at 200 ms)
         self.language = call.shipment["language"]
         self.ack = ACK["en" if self.language == "en" else "hi"] if instant_ack else None
 
@@ -88,6 +89,11 @@ class DuplexSession:
         if len(pcm) % 2:
             pcm = pcm[:-1]  # 16-bit samples are 2 bytes; never split one
         for ev in self.endpointer.feed(pcm):
+            if ev.kind == "maybe_end":  # 200 ms quiet: start transcribing now, decide at 400 ms
+                if not self.responding and not self.call.done:
+                    self._drop_early()
+                    self.early = (ev.pause, asyncio.create_task(self.speech.stt(ev.audio)))
+                continue
             if ev.kind == "speech_start":
                 await self.send_json({"type": "user_speech_start", "while_agent_busy": self.responding})
                 continue
@@ -100,11 +106,22 @@ class DuplexSession:
                 await self.send_json({"type": "user_speech_end", "ignored": "agent was busy"})
                 continue
             await self.send_json({"type": "user_speech_end", "speech_ms": ev.speech_ms})
-            self.reply = asyncio.create_task(self._respond(ev.audio, time.perf_counter()))
+            early = None
+            if self.early and self.early[0] == ev.pause:  # same pause: nothing was said since the early start
+                early, self.early = self.early[1], None
+            self._drop_early()
+            self.reply = asyncio.create_task(self._respond(ev.audio, time.perf_counter(), early))
+
+    def _drop_early(self) -> None:
+        if self.early:
+            self.early[1].cancel()  # they kept talking: that transcript is of half a sentence
+            self.early = None
 
     # ---- RESPONDING: hear → think → speak, timed --------------------------------------------------
 
-    async def _respond(self, audio: bytes | None, heard_at: float | None) -> None:
+    async def _respond(
+        self, audio: bytes | None, heard_at: float | None, early_stt: asyncio.Task[dict] | None = None
+    ) -> None:
         """heard_at = when the endpointer decided the customer had finished (after the silence window)."""
         timings: dict[str, Any] = {"endpoint_wait_ms": self.endpointer.silence_ms if audio else 0}
         ack: asyncio.Task[None] | None = None
@@ -114,7 +131,8 @@ class DuplexSession:
                 ack = asyncio.create_task(self._say_ack(heard_at, timings))  # plays while we hear and think
             if audio is not None:
                 await self.set_state("hearing")
-                stt = await self.speech.stt(audio)
+                stt = await early_stt if early_stt else await self.speech.stt(audio)
+                timings["early_stt"] = early_stt is not None
                 text = (stt.get("text") or "").strip()
                 timings["stt_ms"] = ms_since(heard_at)
                 await self.send_json({"type": "transcript", "text": text, "model_ms": stt.get("ms")})
@@ -235,5 +253,6 @@ class DuplexSession:
         return snapshot(self.call.dms, self.call.awb)
 
     async def close(self) -> None:
+        self._drop_early()
         if self.responding and self.reply:
             self.reply.cancel()

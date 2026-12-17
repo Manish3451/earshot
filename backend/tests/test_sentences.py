@@ -52,7 +52,8 @@ def stream(splitter, text):
 def test_the_first_chunk_ends_at_a_comma_once_it_is_long_enough():
     s = SentenceSplitter(early_first=True)
     assert stream(s, "Ji Rahul ji, aapka parcel kal shaam aa jayega. Theek hai?") == [
-        "Ji Rahul ji, aapka parcel kal shaam aa jayega.",  # "Ji Rahul ji," is under 25 characters: too short to cut
+        "Ji Rahul ji,",  # 11 characters before the comma: enough (it was 25, and the pod showed a 1 s wait)
+        "aapka parcel kal shaam aa jayega.",
         "Theek hai?",
     ]
     s = SentenceSplitter(early_first=True)
@@ -79,3 +80,12 @@ def test_without_early_first_nothing_changes():
         "Aapka parcel aaj deliver nahi ho paya kyunki koi ghar par nahi tha.",
         "Kab bhejein?",
     ]
+
+
+def test_a_short_greeting_before_a_comma_is_spoken_at_once():
+    s = SentenceSplitter(early_first=True)
+    assert s.feed("जी राहुल जी, आपका पार्सल आज") == ["जी राहुल जी,"]  # found on the pod: waited 1 s for the full stop
+
+
+def test_a_tiny_word_before_a_comma_still_waits():
+    assert SentenceSplitter(early_first=True).feed("जी, आपका") == []  # "जी," alone is too short to sound natural
