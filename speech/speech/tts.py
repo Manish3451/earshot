@@ -7,7 +7,7 @@
     FakeVoice     silence, instantly: for tests and for running without any voice (TTS_BACKEND=fake).
 
 All are adapters for the Voice port (ports.py): raw 16-bit PCM, mono, 24 kHz. So the app never knows (or cares)
-which one spoke. Pick with TTS_BACKEND=say|maya2|fake (and MAYA2_URL, MAYA2_VOICE for maya2).
+which one spoke. Pick with TTS_BACKEND=say|maya2|fake (and MAYA2_URL, MAYA2_VOICE for maya2). TTS_SPEED=1.25 speeds any of them up.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import numpy as np
 import soundfile as sf
 
 from speech.ports import TTS_RATE, Voice
+from speech.speed import FasterVoice
 
 RATE = TTS_RATE  # Maya 2's native rate; the others are made to match it
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -98,4 +99,6 @@ def make_voice() -> Voice:
     backend = os.environ.get("TTS_BACKEND", "say")
     if backend not in VOICES:
         raise ValueError(f"TTS_BACKEND={backend!r}: choose one of {sorted(VOICES)}")
-    return VOICES[backend]()
+    voice = VOICES[backend]()
+    speed = float(os.environ.get("TTS_SPEED") or 1)
+    return FasterVoice(voice, speed) if speed != 1 else voice  # TTS_SPEED=1.25: same voice, 25% quicker

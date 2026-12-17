@@ -89,3 +89,23 @@ def test_the_server_hears_and_speaks_through_the_ports(service):
 
     r = service.post("/tts", json={"text": "नमस्ते", "language": "hi"})
     assert r.status_code == 200 and r.headers["x-sample-rate"] == str(TTS_RATE) and len(r.content) > 0
+
+
+def test_speed_up_keeps_the_pitch_and_shortens_the_clip():
+    from speech.speed import Stretcher
+
+    t = np.arange(TTS_RATE) / TTS_RATE  # 1 s of a 220 Hz tone, fed in uneven chunks like a real stream
+    pcm = (np.sin(2 * np.pi * 220 * t) * 10000).astype(np.int16).tobytes()
+    s = Stretcher(1.25)
+    out = b"".join(s.push(pcm[i : i + 3841]) for i in range(0, len(pcm), 3841)) + s.flush()
+    y = np.frombuffer(out, dtype=np.int16).astype(float)
+    assert abs(len(y) / TTS_RATE - 0.8) < 0.05  # 1 s / 1.25 = 0.8 s
+    peak_hz = np.argmax(np.abs(np.fft.rfft(y))) * TTS_RATE / len(y)
+    assert abs(peak_hz - 220) < 5  # same pitch, not a chipmunk
+
+
+def test_tts_speed_wraps_any_voice(monkeypatch):
+    monkeypatch.setenv("TTS_BACKEND", "fake")
+    monkeypatch.setenv("TTS_SPEED", "1.25")
+    voice = make_voice()
+    assert voice.name.endswith("1.25x")

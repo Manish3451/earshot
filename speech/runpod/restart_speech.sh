@@ -7,7 +7,7 @@ export HF_HOME=/workspace/hf PATH="$HOME/.local/bin:$PATH"
 pid=$(ss -ltnp 'sport = :8100' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)
 [ -n "$pid" ] && kill "$pid" && sleep 2
 cd /workspace/speech
-TTS_BACKEND=maya2 MAYA2_URL=http://127.0.0.1:8080 MAYA2_VOICE="${MAYA2_VOICE:-Nivedita}" SPEECH_TOKEN="$SPEECH_TOKEN" \
+TTS_BACKEND=maya2 MAYA2_URL=http://127.0.0.1:8080 MAYA2_VOICE="${MAYA2_VOICE:-Nivedita}" MAYA2_TEMPERATURE="${MAYA2_TEMPERATURE:-}" TTS_SPEED="${TTS_SPEED:-1.25}" SPEECH_TOKEN="$SPEECH_TOKEN" \
   nohup .venv/bin/uvicorn speech.server:app --host 0.0.0.0 --port 8100 > /workspace/logs/speech.log 2>&1 < /dev/null &
 start=$(date +%s)
 echo -n "warming up (compiles the transcriber, ~1-3 min) "
