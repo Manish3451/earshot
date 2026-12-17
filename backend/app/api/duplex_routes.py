@@ -84,6 +84,7 @@ async def duplex(ws: WebSocket) -> None:
                     instant_ack=get_settings().instant_ack,
                     barge_in=get_settings().barge_in,
                     live_words=get_settings().live_words,
+                    smart_turn=get_settings().smart_turn,
                 )
                 brain = ws.app.state.rescue_brain
                 s = call.shipment

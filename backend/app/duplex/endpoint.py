@@ -30,6 +30,7 @@ class Event:
     audio: bytes = b""  # the utterance so far (int16 PCM), including a little before the start
     speech_ms: float = 0.0
     pause: int = 0  # a speech_end with the same pause number as a maybe_end ended at that same pause
+    quiet_ms: float = 0.0  # speech_end: how much silence ended the turn (400 ms, or up to max_silence_ms if held)
 
 
 @dataclass
@@ -43,6 +44,7 @@ class Endpointer:
     chunk: int = 320  # samples per judgement (20 ms)
     early_ms: int = 200  # this much quiet = "maybe done": the caller may start transcribing early (0 = off)
     confirm_ms: int = 300  # this much speech = really talking, not a cough or a click: enough to interrupt the agent
+    max_silence_ms: int = 1200  # a HELD pause ("कल शाम को और…") ends after this much silence at the latest
 
     _pending: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int16))
     _pre: list[np.ndarray] = field(default_factory=list)
@@ -52,6 +54,7 @@ class Endpointer:
     _quiet: int = 0  # chunks of non-speech since the last speech chunk
     _pause: int = 0  # counts pauses; never reset, so an old maybe_end can never match a later speech_end
     _early_sent: bool = False
+    _hold: bool = False  # the caller asked to wait longer in this pause (smart turn: "not finished yet")
 
     @property
     def speaking(self) -> bool:
@@ -82,6 +85,22 @@ class Endpointer:
 
     def reset(self) -> None:
         self._utt, self._speaking, self._voiced, self._quiet, self._early_sent = [], False, 0, 0, False
+        self._hold = False
+
+    def hold(self) -> None:
+        """Do not end this pause at silence_ms: wait for end_now(), more speech, or max_silence_ms."""
+        if self._speaking:
+            self._hold = True
+
+    def end_now(self) -> Event | None:
+        """End the turn at once (the caller decided the speaker has finished). None if they are talking again."""
+        if not self._speaking or self._quiet == 0:
+            return None
+        return self._finish(self._voiced * self.chunk_ms)
+
+    @property
+    def pause(self) -> int:
+        return self._pause
 
     def is_speech(self, chunk: np.ndarray) -> bool:
         raise NotImplementedError
@@ -102,25 +121,30 @@ class Endpointer:
             self._quiet = 0
             if self._early_sent:  # they kept talking: that "maybe" was wrong
                 self._pause, self._early_sent = self._pause + 1, False
+            self._hold = False  # a new pause will be judged again
             if self._voiced == round(self.confirm_ms / self.chunk_ms):
                 return Event("speech_confirmed", speech_ms=self._voiced * self.chunk_ms)
         else:
             self._quiet += 1
         too_long = len(self._utt) * self.chunk_ms >= self.max_ms
         speech_ms = self._voiced * self.chunk_ms
-        if self._quiet * self.chunk_ms < self.silence_ms and not too_long:
+        limit = self.max_silence_ms if self._hold else self.silence_ms
+        if self._quiet * self.chunk_ms < limit and not too_long:
             early = 0 < self.early_ms < self.silence_ms and self._quiet == round(self.early_ms / self.chunk_ms)
             if early and speech_ms >= self.min_speech_ms:
                 self._early_sent = True
                 return Event("maybe_end", np.concatenate(self._utt).tobytes(), speech_ms, self._pause)
             return None
-        audio, pause = np.concatenate(self._utt).tobytes(), self._pause
+        return self._finish(speech_ms)
+
+    def _finish(self, speech_ms: float) -> Event:
+        audio, pause, quiet_ms = np.concatenate(self._utt).tobytes(), self._pause, self._quiet * self.chunk_ms
         self.reset()
         self._pre = []
         self._pause += 1
         if speech_ms < self.min_speech_ms:
-            return Event("speech_end", b"", speech_ms, pause)  # a blip: the caller ignores empty audio
-        return Event("speech_end", audio, speech_ms, pause)
+            return Event("speech_end", b"", speech_ms, pause, quiet_ms)  # a blip: the caller ignores empty audio
+        return Event("speech_end", audio, speech_ms, pause, quiet_ms)
 
 
 @dataclass

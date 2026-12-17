@@ -78,7 +78,7 @@ def service(monkeypatch):
 
 def test_the_server_reports_which_models_it_runs(service):
     h = service.get("/health").json()
-    assert h == {"ok": True, "stt": FakeEars.name, "tts": FakeVoice.name, "device": "none"}
+    assert h == {"ok": True, "stt": FakeEars.name, "tts": FakeVoice.name, "device": "none", "turn": None}
 
 
 def test_the_server_hears_and_speaks_through_the_ports(service):
@@ -109,3 +109,34 @@ def test_tts_speed_wraps_any_voice(monkeypatch):
     monkeypatch.setenv("TTS_SPEED", "1.25")
     voice = make_voice()
     assert voice.name.endswith("1.25x")
+
+
+def _wav(seconds: float) -> bytes:
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(int(16_000 * seconds), dtype=np.float32), 16_000, format="WAV")
+    return buf.getvalue()
+
+
+def test_turn_detection_is_off_unless_asked_for(service):
+    assert service.post("/turn", content=_wav(1)).status_code == 404
+
+
+def test_turn_detection_answers_through_its_port(monkeypatch):
+    monkeypatch.setenv("STT_BACKEND", "fake")
+    monkeypatch.setenv("TTS_BACKEND", "fake")
+    monkeypatch.setenv("TURN_BACKEND", "fake")
+    monkeypatch.setenv("TURN_FAKE_P", "0.2")
+    from speech.server import app
+
+    with TestClient(app) as c:
+        assert c.get("/health").json()["turn"] == "fake"
+        assert c.post("/turn", content=_wav(1.5)).json() == {"complete": 0.2, "ms": 0.0}
+        assert c.post("/turn", content=b"").status_code == 400
+
+
+def test_a_typo_in_turn_backend_fails_loudly(monkeypatch):
+    from speech.turn import make_turn
+
+    monkeypatch.setenv("TURN_BACKEND", "smrt")
+    with pytest.raises(ValueError):
+        make_turn()

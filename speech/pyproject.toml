@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 # Pinned to what the Maya Transcribe model card validated (Python 3.12, macOS MPS and CUDA).
 dependencies = [
   "transformers==5.20.2", "torch==2.15.0", "accelerate==1.15.0", "soundfile==0.14.0", "librosa==1.0.0",
-  "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "numpy",
+  "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "numpy", "onnxruntime==1.32.0",
 ]
 
 [dependency-groups]

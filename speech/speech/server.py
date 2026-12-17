@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from speech.ports import TTS_RATE
 from speech.stt import MAX_SECONDS, SAMPLE_RATE, make_ears
 from speech.tts import make_voice
+from speech.turn import make_turn
 
 log = logging.getLogger("speech")
 MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
     # Which models: STT_BACKEND and TTS_BACKEND (see ports.py). Loaded once (seconds), not per request.
     app.state.stt = make_ears()
     app.state.voice = make_voice()
+    app.state.turn = make_turn()  # TURN_BACKEND=smart|fake|off: has the speaker finished?
     stt = app.state.stt
     log.warning("%s ready on %s (load %.1f s, warm-up %.1f s)", stt.name, stt.device, stt.load_s, stt.warm_s)
     yield
@@ -76,7 +78,14 @@ def decode(data: bytes) -> np.ndarray:
 @app.get("/health")
 def health(request: Request) -> dict:
     stt = request.app.state.stt
-    return {"ok": True, "stt": stt.name, "tts": request.app.state.voice.name, "device": stt.device}
+    turn = request.app.state.turn
+    return {
+        "ok": True,
+        "stt": stt.name,
+        "tts": request.app.state.voice.name,
+        "device": stt.device,
+        "turn": turn.name if turn else None,
+    }
 
 
 @app.post("/stt")
@@ -94,6 +103,18 @@ async def stt(request: Request, style: str = "mixed", language: str = "Hindi") -
     # The model blocks for ~0.5-1.5 s; run it in a worker thread so the server can still answer /health.
     t = await run_in_threadpool(request.app.state.stt.transcribe, audio, style, language)
     return {"text": t.text, "ms": t.ms, "audio_s": t.audio_s, "device": t.device}
+
+
+@app.post("/turn")
+async def turn(request: Request) -> dict:
+    """The audio of the turn so far (WAV) in; the probability that the speaker has finished out."""
+    if request.app.state.turn is None:
+        raise HTTPException(404, "turn detection is off on this server (TURN_BACKEND=smart turns it on)")
+    data = await request.body()
+    if not data or len(data) > MAX_BYTES:
+        raise HTTPException(400, "send the audio of the turn as a WAV body")
+    j = await run_in_threadpool(request.app.state.turn.judge, decode(data))
+    return {"complete": j.complete, "ms": j.ms}
 
 
 class SpeakIn(BaseModel):

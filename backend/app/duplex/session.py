@@ -23,7 +23,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
-from app.duplex.endpoint import Endpointer, make_endpointer
+from app.duplex.endpoint import Endpointer, Event, make_endpointer
+from app.duplex.turn import sounds_unfinished
 from app.ports import Speech
 from app.rescue.agent import RescueCall
 from app.voice.sentences import SentenceSplitter
@@ -87,6 +88,7 @@ class DuplexSession:
         instant_ack: bool = False,
         barge_in: bool = False,
         live_words: bool = False,
+        smart_turn: bool = False,
     ):
         self.call, self.speech = call, speech
         self.send_json, self.send_bytes = send_json, send_bytes
@@ -95,6 +97,8 @@ class DuplexSession:
         self.early: tuple[int, asyncio.Task[dict]] | None = None  # (pause number, transcript started at 200 ms)
         self.barge_in = barge_in
         self.live_words = live_words
+        self.smart_turn = smart_turn
+        self.judging: asyncio.Task[None] | None = None
         self.live_task: asyncio.Task[None] | None = None
         self.utterance = 0  # counts utterances, so a late live result never lands on the next one
         self.voice: _Voice | None = None  # the current reply's spoken audio
@@ -126,6 +130,9 @@ class DuplexSession:
                 if not self.responding and not self.call.done:
                     self._drop_early()
                     self.early = (ev.pause, asyncio.create_task(self.speech.stt(ev.audio)))
+                    if self.smart_turn:  # don't end at 400 ms by the clock: the words decide (see _judge)
+                        self.endpointer.hold()
+                        self.judging = asyncio.create_task(self._judge(ev.pause, self.early[1]))
                 continue
             if ev.kind == "speech_confirmed":  # 300 ms of real speech
                 if self.barge_in and self.responding and not self.call.done:
@@ -138,21 +145,39 @@ class DuplexSession:
                     self._stop_live()
                     self.live_task = asyncio.create_task(self._live(self.utterance))
                 continue
-            # speech_end
-            self._stop_live()
-            if not ev.audio:
-                await self.send_json({"type": "user_speech_end", "ignored": "too short"})
-                continue
-            if self.responding or self.call.done:
-                # D1: one thing at a time. D4 turns this into barge-in.
-                await self.send_json({"type": "user_speech_end", "ignored": "agent was busy"})
-                continue
-            await self.send_json({"type": "user_speech_end", "speech_ms": ev.speech_ms})
-            early = None
-            if self.early and self.early[0] == ev.pause:  # same pause: nothing was said since the early start
-                early, self.early = self.early[1], None
-            self._drop_early()
-            self.reply = asyncio.create_task(self._respond(ev.audio, time.perf_counter(), early))
+            await self._ended(ev)
+
+    async def _judge(self, pause: int, early: asyncio.Task[dict]) -> None:
+        """Smart turn: once the early transcript is in, answer now, or keep listening if it sounds unfinished."""
+        try:
+            text = ((await early).get("text") or "").strip()
+        except Exception:  # noqa: BLE001 - no transcript: fall back to ending the turn now
+            text = ""
+        if self.endpointer.pause != pause or self.responding:
+            return  # they spoke again (a new pause will be judged), or the turn already ended
+        if text and sounds_unfinished(text):
+            await self.send_json({"type": "turn_hold", "text": text})  # "…कल शाम को और": wait, up to 1.2 s
+            return
+        ev = self.endpointer.end_now()
+        if ev is not None:
+            await self._ended(ev)
+
+    async def _ended(self, ev: Event) -> None:
+        """The customer's turn is over (by the clock, or because smart turn decided): answer it."""
+        self._stop_live()
+        if not ev.audio:
+            await self.send_json({"type": "user_speech_end", "ignored": "too short"})
+            return
+        if self.responding or self.call.done:
+            # one reply at a time (talking over the agent is handled by speech_confirmed → barge-in)
+            await self.send_json({"type": "user_speech_end", "ignored": "agent was busy"})
+            return
+        await self.send_json({"type": "user_speech_end", "speech_ms": ev.speech_ms})
+        early = None
+        if self.early and self.early[0] == ev.pause:  # same pause: nothing was said since the early start
+            early, self.early = self.early[1], None
+        self._drop_early()
+        self.reply = asyncio.create_task(self._respond(ev.audio, time.perf_counter(), early, ev.quiet_ms))
 
     async def _live(self, utterance: int) -> None:
         """Words on screen while the customer is still talking."""
@@ -183,10 +208,15 @@ class DuplexSession:
     # ---- RESPONDING: hear → think → speak, timed --------------------------------------------------
 
     async def _respond(
-        self, audio: bytes | None, heard_at: float | None, early_stt: asyncio.Task[dict] | None = None
+        self,
+        audio: bytes | None,
+        heard_at: float | None,
+        early_stt: asyncio.Task[dict] | None = None,
+        waited_ms: float | None = None,
     ) -> None:
         """heard_at = when the endpointer decided the customer had finished (after the silence window)."""
-        timings: dict[str, Any] = {"endpoint_wait_ms": self.endpointer.silence_ms if audio else 0}
+        wait = waited_ms if waited_ms is not None else self.endpointer.silence_ms
+        timings: dict[str, Any] = {"endpoint_wait_ms": round(wait) if audio else 0}  # silence before we answered
         ack: asyncio.Task[None] | None = None
         self.thinking, self.voice, self.agent_shown = None, None, False  # nothing of THIS reply exists yet
         try:
@@ -356,6 +386,8 @@ class DuplexSession:
             self.settling = None
 
     async def close(self) -> None:
+        if self.judging is not None:
+            self.judging.cancel()
         self._drop_early()
         self._stop_live()
         if self.responding and self.reply:

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     instant_ack: bool = True
     access_code: SecretStr | None = None  # public deploy: callers need this code (empty = open, for local use)
     call_log_db: str = "data/calls.db"  # every live call is saved here (":memory:" = forget on restart)
+    smart_turn: bool = True  # an unfinished-sounding sentence ("…और") waits up to 1.2 s instead of 400 ms
     live_words: bool = True  # show the customer's words while they speak (LIVE_WORDS=false: only at the end)
     barge_in: bool = True  # the customer can interrupt the agent (BARGE_IN=false: agent always finishes)
     endpointer: str = "silero"

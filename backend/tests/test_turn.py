@@ -1,65 +1,61 @@
+"""Smart turn: unfinished-sounding sentences wait longer; finished ones are answered at once."""
+
 import pytest
+from fastapi.testclient import TestClient
 
-from app.voice.models import SimulatedModel
-from app.voice.turn import HISTORY_MESSAGES, messages_for, run_turn, script_of, voice_checks
-
-FAST = SimulatedModel(first_token_s=0.01, word_s=0.002, jitter=0.0)
-
-
-class Recorder:
-    def __init__(self):
-        self.events = []
-
-    async def __call__(self, event):
-        self.events.append(event)
+from app.duplex.endpoint import EnergyEndpointer
+from app.duplex.turn import sounds_unfinished
+from app.main import app
+from app.rescue.brains import KeywordBrain
+from tests.test_duplex import FakeSpeech, quiet, read_until, read_until_type, tone
 
 
-async def test_stream_mode_releases_sentences_before_the_reply_ends():
-    rec, history = Recorder(), []
-    t = await run_turn(FAST, history, "Mera order kab aayega?", "stream", rec)
-    sentences = [e for e in rec.events if e["type"] == "sentence"]
-    assert t.sentences == len(sentences) >= 2
-    assert t.ttft_ms <= t.first_sentence_ms < t.total_ms
-    assert sentences[0]["at_ms"] < t.total_ms
-    assert t.speak_at_ms == t.first_sentence_ms
+@pytest.mark.parametrize(
+    "text",
+    ["कल शाम को और", "मैं सोच रहा था कि", "पार्सल के", "उम्म", "kal shaam ko aur", "I want it on Monday and", "कल शाम…"],
+)
+def test_these_sound_unfinished(text):
+    assert sounds_unfinished(text)
 
 
-async def test_full_mode_holds_everything_until_the_end():
-    rec = Recorder()
-    t = await run_turn(FAST, [], "Mera order kab aayega?", "full", rec)
-    sentences = [e for e in rec.events if e["type"] == "sentence"]
-    last_delta = max(i for i, e in enumerate(rec.events) if e["type"] == "delta")
-    first_sentence = min(i for i, e in enumerate(rec.events) if e["type"] == "sentence")
-    assert first_sentence > last_delta
-    assert all(e["at_ms"] == t.total_ms for e in sentences)
-    assert t.speak_at_ms == t.total_ms
+@pytest.mark.parametrize("text", ["हाँ, कर दीजिए", "कल", "शाम पाँच से सात", "नहीं चाहिए।", "Haan ji", "", "हाँ जी?"])
+def test_these_sound_finished(text):
+    assert not sounds_unfinished(text)
 
 
-async def test_memory_keeps_only_the_last_exchanges():
-    history = []
-    for i in range(10):
-        await run_turn(FAST, history, f"sawaal {i}", "stream", Recorder())
-    assert len(history) == HISTORY_MESSAGES
-    assert history[-2] == {"role": "user", "content": "sawaal 9"}
-    msgs = messages_for(history, "naya sawaal")
-    assert msgs[0]["role"] == "system" and msgs[-1]["content"] == "naya sawaal"
+def test_a_held_pause_waits_until_the_cap_or_end_now():
+    ep = EnergyEndpointer(silence_ms=400, max_silence_ms=1200)
+    events = ep.feed(quiet(300) + tone(600) + quiet(200))
+    assert events[-1].kind == "maybe_end"
+    ep.hold()
+    assert [e.kind for e in ep.feed(quiet(600))] == []  # 800 ms of quiet: still held
+    end = ep.end_now()
+    assert end.kind == "speech_end" and 750 <= end.quiet_ms <= 850
+    ep2 = EnergyEndpointer(silence_ms=400, max_silence_ms=1200)
+    ep2.feed(quiet(300) + tone(600) + quiet(200))
+    ep2.hold()
+    ends = [e for e in ep2.feed(quiet(1200)) if e.kind == "speech_end"]
+    assert len(ends) == 1 and ends[0].quiet_ms >= 1200  # the cap ends it anyway
 
 
-async def test_unknown_mode():
-    with pytest.raises(ValueError):
-        await run_turn(FAST, [], "hi", "later", Recorder())
+@pytest.fixture
+def client():
+    with TestClient(app) as c:
+        app.state.rescue_brain = KeywordBrain()
+        app.state.make_endpointer = EnergyEndpointer
+        yield c
 
 
-def test_script_detection():
-    assert script_of("आपका ऑर्डर आ गया") == "devanagari"
-    assert script_of("Aapka order aa gaya") == "latin"
-    assert script_of("123") == "none"
-
-
-def test_voice_checks():
-    good = voice_checks("Haan ji, aapka order 20 minute mein aayega. Kuch aur?", "latin")
-    assert all(good.values())
-    bad = voice_checks("**Order status:**\n- Packed\n- Shipped 🚚", "latin")
-    assert not bad["no_markdown"] and not bad["no_emoji"]
-    assert not voice_checks("Order aa gaya.", "devanagari")["script_matches"]
-    assert voice_checks("Total 30. Okay?", "latin")["no_markdown"]  # a number before a full stop is not a list
+def test_an_unfinished_sentence_is_not_cut_off(client):
+    # the early transcript at the first pause ends on "और"; at the second pause it is the whole sentence
+    fake = FakeSpeech(["हाँ मैं राहुल, कल शाम को और", "हाँ मैं राहुल, कल शाम को और पाँच बजे के बाद"])
+    app.state.speech = fake
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until(ws, "listening")
+        ws.send_bytes(quiet(300) + tone(700) + quiet(500))  # "…कल शाम को और" + a half-second think
+        held = read_until_type(ws, "turn_hold")
+        assert held[-1]["text"].endswith("और") and all(m["type"] != "user_speech_end" for m in held)
+        ws.send_bytes(tone(700) + quiet(900))  # "…पाँच बजे के बाद"
+        msgs = read_until_type(ws, "transcript")
+    assert msgs[-1]["text"] == "हाँ मैं राहुल, कल शाम को और पाँच बजे के बाद"  # ONE turn, the whole sentence
