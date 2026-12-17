@@ -32,6 +32,9 @@ class LLMBrain:
         # Thinking first = silence on the phone. "off" asks the model to answer straight away.
         self.reasoning = {"enabled": False} if llm.settings.rescue_reasoning == "off" else None
 
+    async def warm(self) -> None:
+        await self.llm.warm()
+
     async def think(self, call: RescueCall, on_text: OnText | None = None) -> LLMResult:
         messages = [{"role": "system", "content": call.system_prompt()}, *call.messages]
         kw: dict[str, Any] = {"model": self.name, "tools": TOOL_SPECS, "temperature": 0.2, "max_tokens": 300}

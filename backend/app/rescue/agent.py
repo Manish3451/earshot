@@ -29,12 +29,21 @@ from typing import Any, Protocol
 
 from app.core.llm import LLMResult
 from app.dms.tools import DMS
-from app.rescue.toolbox import Toolbox, ToolEvent
+from app.rescue.toolbox import WRITE_TOOLS, Toolbox, ToolEvent
 
 MAX_STEPS = 6  # think→tools rounds per turn; a loop that long means the model is stuck
 MAX_TURNS = 12  # customer turns per call before a human takes over
 OPENING = "[call connected: the customer picked up and said 'Hello?']"
 BRAND = "Earshot Delivery"
+# The greeting is always the same, so code says it: no model round trip (0.5-1.6 s measured), the same wording on
+# every call (the agent is a woman: "बोल रही हूँ"), and Devanagari, which Maya 2 reads best.
+GREETING = {
+    "en": "Hello, this is Earshot Delivery calling. Am I speaking with {first}?",
+    "hi": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात {first} जी से हो रही है?",
+}
+# Said at once when the model's first reply is a tool that changes something and has no words: the customer hears
+# something while the model waits for the tool and writes its answer (~0.6 s), instead of silence.
+FILLER = {"en": "Sure, one moment.", "hi": "जी, एक सेकंड।"}
 
 LANGUAGE = {
     "hinglish": "Hinglish in Roman script (e.g. 'Aapka parcel kal shaam aa jayega')",
@@ -49,8 +58,10 @@ REASON = {
 }
 
 SYSTEM = """You are a phone agent for {brand}, calling a customer whose delivery failed today. You are SPEAKING on a
-phone call: 1 or 2 short sentences per reply, no lists, no markdown, no emoji. Speak {language}; if the customer
-switches language, switch with them. Say times the way people say them ("shaam 5 se 7").
+phone call: 1 or 2 short sentences per reply, no lists, no markdown, no emoji. Start every reply with a short
+first sentence of 3 to 6 words ("Ji Rahul ji." / "Theek hai."): the voice starts as soon as it is written.
+Speak {language}; if the customer switches language, switch with them. Say times the way people say them
+("shaam 5 se 7").
 
 Today is {today} ({weekday}). Slots exist only for the next 3 days.
 
@@ -223,6 +234,14 @@ class RescueCall:
         self.turns += 1
         self._turn_start = len(self.toolbox.events)
         self.messages.append({"role": "user", "content": customer_text if customer_text else OPENING})
+        lang = "en" if self.shipment["language"] == "en" else "hi"
+        if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
+            greeting = GREETING[lang].format(first=self.shipment["customer_name"].split()[0])
+            self.messages.append({"role": "assistant", "content": greeting})
+            if on_say is not None:
+                await on_say(greeting)
+            ms = round((time.perf_counter() - start) * 1000, 1)
+            return TurnResult(greeting, self.stage, [], [], ms, 0.0, False, first_text_ms=0.0)
         if customer_text:
             self.toolbox.customer_spoke = True
         think_ms: list[float] = []
@@ -242,11 +261,26 @@ class RescueCall:
                 said.append(r.content.strip())
             if not r.tool_calls:
                 break
+            changes = any(tc.name in WRITE_TOOLS for tc in r.tool_calls)
+            if on_say is not None and changes and not streamed and not self.brain.simulated:
+                await on_text(FILLER[lang])  # live call, silent so far: say something while the tool runs
+                said.append(FILLER[lang])
+            asked = "?" in ("".join(streamed) or " ".join(said))  # the agent asked the customer something
+            wait_for_answer = False
             for tc in r.tool_calls:
-                result = self.toolbox.run(tc.name, tc.arguments)
+                acts = tc.name in WRITE_TOOLS or (tc.name == "set_stage" and tc.arguments.get("stage") == "CLOSE")
+                if asked and acts:
+                    # Rule 6: a question is a turn. Found on the pod (3 of 5 calls): "book kar doon?" and the booking
+                    # in the same breath, then "driver ko kuch kehna hai?... theek hai, dhanyavaad" and a hang-up.
+                    result = self.toolbox.refuse(tc.name, tc.arguments, "you asked the customer a question: wait")
+                    wait_for_answer = True
+                else:
+                    result = self.toolbox.run(tc.name, tc.arguments)
                 self.messages.append(
                     {"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, ensure_ascii=False)}
                 )
+            if wait_for_answer:
+                break  # the question is already spoken: end the turn and listen
         else:
             extra = self._hand_over("the agent got stuck in a loop of tool calls")
         if not self.done and self.turns >= MAX_TURNS:

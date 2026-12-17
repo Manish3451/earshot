@@ -37,3 +37,45 @@ def test_long_text_without_punctuation_is_cut_at_a_comma():
     s = SentenceSplitter(max_chars=160, soft_after=90)
     first = s.feed(text)
     assert first and first[0].endswith(",") and len(first[0]) <= 160
+
+
+# ---- live calls: the first chunk may end early, so the voice starts sooner ------------------------------
+
+
+def stream(splitter, text):
+    out = []
+    for word in text.split(" "):
+        out += splitter.feed(word + " ")
+    return out + splitter.flush()
+
+
+def test_the_first_chunk_ends_at_a_comma_once_it_is_long_enough():
+    s = SentenceSplitter(early_first=True)
+    assert stream(s, "Ji Rahul ji, aapka parcel kal shaam aa jayega. Theek hai?") == [
+        "Ji Rahul ji, aapka parcel kal shaam aa jayega.",  # "Ji Rahul ji," is under 25 characters: too short to cut
+        "Theek hai?",
+    ]
+    s = SentenceSplitter(early_first=True)
+    assert stream(s, "Aapka parcel aaj nahi pahuncha, kyunki ghar par koi nahi tha. Kab bhejein?") == [
+        "Aapka parcel aaj nahi pahuncha,",
+        "kyunki ghar par koi nahi tha.",
+        "Kab bhejein?",
+    ]
+
+
+def test_the_first_chunk_ends_before_kyunki_and_only_the_first_chunk_ends_early():
+    s = SentenceSplitter(early_first=True)
+    text = "Aapka parcel aaj deliver nahi ho paya kyunki koi ghar par nahi tha. Kal ke slot hain, subah ya shaam?"
+    assert stream(s, text) == [
+        "Aapka parcel aaj deliver nahi ho paya",
+        "kyunki koi ghar par nahi tha.",
+        "Kal ke slot hain, subah ya shaam?",  # second chunk: no early cut at the comma
+    ]
+
+
+def test_without_early_first_nothing_changes():
+    text = "Aapka parcel aaj deliver nahi ho paya kyunki koi ghar par nahi tha. Kab bhejein?"
+    assert stream(SentenceSplitter(), text) == [
+        "Aapka parcel aaj deliver nahi ho paya kyunki koi ghar par nahi tha.",
+        "Kab bhejein?",
+    ]

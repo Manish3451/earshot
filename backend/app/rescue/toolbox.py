@@ -169,6 +169,12 @@ class Toolbox:
         self.events.append(ToolEvent(name, args, result, round((time.perf_counter() - start) * 1000, 2)))
         return result
 
+    def refuse(self, name: str, args: dict[str, Any], why: str) -> dict[str, Any]:
+        """A rule the agent loop enforces (it sees the words, the toolbox does not). Logged like any other call."""
+        result = {"ok": False, "error": why}
+        self.events.append(ToolEvent(name, args, result, 0.0))
+        return result
+
     def _dispatch(self, name: str, a: dict[str, Any]) -> dict[str, Any]:
         if "_invalid_json" in a:
             return {"ok": False, "error": "your tool arguments were not valid JSON; try again"}

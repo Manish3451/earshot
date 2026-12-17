@@ -50,8 +50,8 @@ def slot(dms, start_hr, day="2026-12-17", pincode="400069"):
 
 
 async def test_nothing_changes_before_the_customer_is_verified(dms):
-    call = call_with(dms, [[("reschedule", {"slot_id": slot(dms, 17)})], "Namaste!"])
-    t = await call.turn(None)
+    call = call_with(dms, [[("reschedule", {"slot_id": slot(dms, 17)})], "Kya main Rahul ji se baat kar rahi hoon?"])
+    t = await call.turn("hello?")  # someone answered, nobody has confirmed anything
     assert t.tools[0].result["ok"] is False and "confirm" in t.tools[0].result["error"]
     assert dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
 
@@ -124,8 +124,9 @@ async def test_no_driver_note_before_anything_is_booked_or_fixed(dms):
 
 async def test_no_escalation_before_the_customer_speaks(dms):
     """Found in the paid eval: the model escalated its own broken tool call on the opening turn."""
-    t = await call_with(dms, [[("escalate", {"reason": "other", "summary": "oops"})], "Namaste!"]).turn(None)
-    assert t.tools[0].result["ok"] is False and not t.done
+    call = call_with(dms, [])
+    result = call.toolbox.run("escalate", {"reason": "other", "summary": "oops"})  # before anyone spoke
+    assert result["ok"] is False and not call.done
     assert dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
 
 
@@ -379,15 +380,10 @@ def test_tools_that_change_things_demand_the_identity_flag():
 
 async def test_a_booking_needs_the_flag_and_a_customer_who_has_spoken(dms):
     tight = slot(dms, 17)
-    brain = TalkingBrain(
-        [
-            ("", [("reschedule", {"slot_id": tight, IDENTITY: True})]),  # opening turn: nobody has spoken yet
-            ("Namaste!", []),
-        ]
-    )
+    brain = TalkingBrain([])
     call = RescueCall(dms, "AWB1001", brain, today=TODAY)
-    t = await call.turn(None)
-    assert t.tools[0].result["ok"] is False and IDENTITY in t.tools[0].result["error"]
+    early = call.toolbox.run("reschedule", {"slot_id": tight, IDENTITY: True})  # nobody has spoken yet
+    assert early["ok"] is False and IDENTITY in early["error"]
 
     brain.steps = [("", [("reschedule", {"slot_id": tight})]), ("Kya main Rahul ji se baat kar rahi hoon?", [])]
     t = await call.turn("haan bhej do")  # the customer spoke, but the model did not declare identity
@@ -414,3 +410,93 @@ async def test_after_a_confirmed_identity_a_turn_can_be_pure_words(dms):
     brain = TalkingBrain([("Dhanyavaad Rahul ji. Kal shaam 5 se 7 theek rahega?", [])])
     t = await RescueCall(dms, "AWB1001", brain, today=TODAY).turn("haan main Rahul, kal shaam bhej do")
     assert brain.calls == 1 and t.tools == [] and t.say.startswith("Dhanyavaad")
+
+
+# ---- faster answers: fixed greeting, filler before bookings ------------------------------------------
+
+
+async def test_the_greeting_needs_no_model_and_speaks_as_a_woman_in_devanagari(dms):
+    brain = TalkingBrain([])
+    spoken: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        spoken.append(piece)
+
+    t = await RescueCall(dms, "AWB1001", brain, today=TODAY).turn(None, on_say)
+    assert brain.calls == 0 and t.cost_usd == 0.0  # no round trip at all
+    assert spoken == ["नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?"]
+    t = await RescueCall(dms, "AWB1004", TalkingBrain([]), today=TODAY).turn(None)  # an English-speaking customer?
+    assert "रही" in t.say or t.say.startswith("Hello")
+
+
+class LiveBrain(TalkingBrain):
+    simulated = False  # a real model: the filler is for silences a real model causes
+
+
+async def test_a_silent_booking_round_gets_a_filler_at_once(dms):
+    call = RescueCall(dms, "AWB1001", LiveBrain([]), today=TODAY)
+    call.toolbox.customer_spoke = True
+    call.brain.steps = [
+        ("", [("reschedule", {"slot_id": slot(dms, 17), IDENTITY: True})]),  # tool first, no words
+        ("Ho gaya, kal shaam 5 se 7.", []),
+    ]
+    spoken: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        spoken.append(piece)
+
+    t = await call.turn("haan 5 se 7 kar dijiye", on_say)
+    assert spoken[0] == "जी, एक सेकंड।"  # said while the booking ran and the model wrote its answer
+    assert "".join(spoken).startswith("जी, एक सेकंड। Ho gaya") and t.say.startswith("जी, एक सेकंड। Ho gaya")
+
+
+async def test_no_filler_when_the_model_already_spoke_or_is_the_free_rules_brain(dms):
+    call = RescueCall(dms, "AWB1001", LiveBrain([]), today=TODAY)
+    call.brain.steps = [("Theek hai, book kar rahi hoon.", [("set_stage", {"stage": "CLOSE"})]), ("", [])]
+    spoken: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        spoken.append(piece)
+
+    await call.turn("haan", on_say)
+    assert "एक सेकंड" not in "".join(spoken)
+    t = await RescueCall(dms, "AWB1001", KeywordBrain(), today=TODAY).turn("haan main Rahul", on_say)
+    assert "एक सेकंड" not in t.say
+
+
+# ---- rule 6: a question is a turn ---------------------------------------------------------------------
+
+
+async def test_after_asking_a_question_nothing_is_booked_until_the_customer_answers(dms):
+    """Seen on the pod: 'book kar doon?' and the booking in the same breath."""
+    tight = slot(dms, 17)
+    brain = LiveBrain(
+        [
+            ("Kal shaam 5 se 7 ka slot hai, book kar doon?", [("reschedule", {"slot_id": tight, IDENTITY: True})]),
+            ("Ho gaya!", []),  # must never be reached in this turn
+        ]
+    )
+    call = RescueCall(dms, "AWB1001", brain, today=TODAY)
+    spoken: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        spoken.append(piece)
+
+    t = await call.turn("haan main Rahul, kal shaam bhej do", on_say)
+    assert brain.calls == 1 and t.say == "Kal shaam 5 se 7 ka slot hai, book kar doon?"  # ends on the question
+    assert t.tools[0].result == {"ok": False, "error": "you asked the customer a question: wait"}
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
+
+    brain.steps = [("", [("reschedule", {"slot_id": tight, IDENTITY: True})]), ("Ho gaya, kal shaam 5 se 7.", [])]
+    t = await call.turn("haan kar dijiye", on_say)  # now the customer answered: the booking goes through
+    assert t.tools[0].result["ok"] is True and "Ho gaya" in t.say
+
+
+async def test_the_agent_cannot_answer_its_own_question_and_hang_up(dms):
+    brain = LiveBrain(
+        [("Driver ko koi instruction dena hai?", [("set_stage", {"stage": "CLOSE"})]), ("Dhanyavaad!", [])]
+    )
+    call = RescueCall(dms, "AWB1001", brain, today=TODAY)
+    call.toolbox.stage = "UPDATE"
+    t = await call.turn("theek hai", None)
+    assert not call.done and t.say == "Driver ko koi instruction dena hai?" and brain.calls == 1

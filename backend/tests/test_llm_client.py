@@ -107,3 +107,25 @@ async def test_chat_stream_passes_words_on_early_and_glues_tool_calls_back_toget
     assert [(t.id, t.name, t.arguments) for t in r.tool_calls] == [("c1", "get_slots", {"day": 1})]
     assert r.message["tool_calls"][0]["function"] == {"name": "get_slots", "arguments": '{"day": 1}'}
     assert r.cost_usd == 0.0003 and llm.meter.spent_usd == 0.0003
+
+
+def test_the_connection_stays_open_between_turns_and_can_be_opened_early():
+    import asyncio
+
+    import httpx
+
+    from app.core.config import Settings
+    from app.core.llm import LLMClient
+
+    seen: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.method)
+        return httpx.Response(404)  # any answer is fine: warm() only opens the connection
+
+    client = LLMClient(Settings(llm_api_key="sk-test"), transport=httpx.MockTransport(answer))
+    asyncio.run(client.warm())
+    assert seen == ["HEAD"]
+    real = LLMClient(Settings(llm_api_key="sk-test"))
+    pool = real._http._transport._pool  # httpx keeps idle connections this long (default: only 5 s)
+    assert pool._keepalive_expiry == 120

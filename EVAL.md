@@ -133,3 +133,29 @@ clip, "हाँ, शाम पाँच से सात वाला कर �
 - The reschedule-request turn is **~1.0 s faster** (median 2,134 → 1,138 ms).
 - **5/5 bookings went through**, and DeepSeek set the identity flag every time. All 5 calls offered real free slots, and none asked "is this Rahul?" a second time.
 - The booking turn still takes 2 rounds, and must: the agent may not say "booked" before the database confirms it. A short "ठीक है, बुक कर रही हूँ…" before the tool call could hide that wait.
+
+### 7h. Faster answers, block A (2026-12-17)
+Changes: a fixed greeting from code (no model; female form, Devanagari) with short lines cached as audio; "जी, एक
+सेकंड।" said at once when the model's first reply is a booking tool with no words; the first voice chunk may end at a
+comma or before "kyunki"/"lekin"; the OpenRouter connection stays open for 120 s (httpx default: 5 s) and opens when the
+call connects. Plus **rule 6**: once the agent asks the customer a question in a turn, nothing is booked and the call
+cannot close until the customer answers.
+
+**Why rule 6:** the first run (5 calls) showed DeepSeek asking "wahi book kar deti hoon?" and booking in the same
+breath in 3 of 5 calls, then in 2 of them asking "driver ko koi instruction?", answering itself ("theek hai,
+dhanyavaad") and hanging up. After rule 6 (10 calls): **0 of 10**. Every call asked, waited, and booked on the
+customer's yes (10/10 bookings ok).
+
+Same setup as 7g, **10 calls** after rule 6, measured cost **$0.0009**:
+
+| turn | first audio (sorted, ms) | median | before |
+|---|---|---|---|
+| greeting (from call start) | 1.4, 2.6, 2.6, 2.6, 2.7, 2.8, 2.8, 2.9, 3.6, 42.6 | **~3 ms** (cache) | model: 0.5–1.6 s before the words existed |
+| "…कल शाम को भेज दीजिए" (after the 400 ms window) | 1,080 · 1,165 · 1,166 · 1,174 · 1,181 · 1,188 · 1,189 · 1,608 · 1,612 · 2,756 | **~1,185** | 7g: 1,138 (5 calls) |
+| "हाँ, 5 से 7 वाला कर दीजिए" (booking, filler first) | 1,470 · 1,559 · 1,673 · 1,804 · 1,855 · 1,891 · 2,163 · 2,579 · 4,089 · 4,255 | **~1,873** | 7g: 2,046 (5 calls) |
+
+Read honestly:
+- The greeting is the big win: instant instead of waiting for the model.
+- The middle turn is unchanged within noise. Its first sentence is short ("Theek hai Rahul ji."), so the early cut has nothing to cut, and warm connections did not show up in the median.
+- The filler saves ~0.2 s at the median. It plays only after the model's FIRST reply arrives, and that reply (a tool call) took 1.3–4.1 s.
+- **The slow tail is the model provider:** in 2 of 10 booking turns DeepSeek's first reply took 3.8–4.1 s. Next to try: OpenRouter's latency-based provider routing, and an instant "जी।" acknowledgement as soon as the customer stops (it would cover that first reply too).

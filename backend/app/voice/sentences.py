@@ -10,17 +10,26 @@ A boundary is . ! ? or the Hindi danda । (and ॥), but only once we see what 
     "order."    end, if followed by a space or a new line (or the stream ends)
 
 If no boundary comes for a long time, cut at the last comma so the speaker is not kept waiting.
+
+early_first (live calls): the FIRST chunk may end sooner, at a comma, a dash or before "kyunki"/"lekin"/"because",
+once it has at least first_min_chars. Every ~10 characters the voice waits for is ~50 ms of silence on the line.
 """
 
 from __future__ import annotations
 
 ENDERS = ".!?।॥"
 ABBREVIATIONS = set("dr mr mrs ms rs no vs etc e.g i.e approx st sr jr min hrs".split())
+PAUSES = ",;—–"  # a natural pause: fine to start speaking there
+JOINERS = set("kyunki kyonki lekin magar क्योंकि लेकिन मगर because but".split())  # a new clause starts here
 
 
 class SentenceSplitter:
-    def __init__(self, max_chars: int = 160, soft_after: int = 90):
+    def __init__(
+        self, max_chars: int = 160, soft_after: int = 90, early_first: bool = False, first_min_chars: int = 25
+    ):
         self.buf = ""
+        self.emitted = 0
+        self.early_first, self.first_min_chars = early_first, first_min_chars
         self.max_chars = max_chars  # force a cut beyond this many characters
         self.soft_after = soft_after  # when forcing, prefer a comma after this many
 
@@ -35,6 +44,7 @@ class SentenceSplitter:
             sentence, self.buf = self.buf[:cut].strip(), self.buf[cut:]
             if sentence:
                 out.append(sentence)
+                self.emitted += 1
         return out
 
     def flush(self) -> list[str]:
@@ -44,7 +54,15 @@ class SentenceSplitter:
 
     def _boundary(self) -> int | None:
         b = self.buf
+        early = self.early_first and self.emitted == 0
         for i, ch in enumerate(b):
+            if early and i >= self.first_min_chars and i + 1 < len(b) and b[i + 1].isspace():
+                if ch in PAUSES:
+                    return i + 1  # "Ji Rahul ji, aapka parcel…" → speak "Ji Rahul ji," now
+                if not ch.isspace():
+                    word_start = b.rfind(" ", 0, i) + 1
+                    if b[word_start : i + 1].lower() in JOINERS and word_start > self.first_min_chars:
+                        return word_start  # "…nahi ho paya kyunki …" → speak "…nahi ho paya" now
             if ch == "\n" and b[:i].strip():
                 return i + 1
             if ch not in ENDERS:

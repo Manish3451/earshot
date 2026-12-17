@@ -83,7 +83,17 @@ class LLMClient:
             timeout=self.settings.llm_timeout_s,
             transport=transport,
             headers={"Authorization": f"Bearer {key}", "X-Title": self.settings.app_name},
+            # httpx closes an idle connection after 5 s by default, and a customer often talks longer than that:
+            # every turn then paid a fresh TCP + TLS handshake to OpenRouter. Keep it open for 2 minutes.
+            limits=httpx.Limits(keepalive_expiry=120),
         )
+
+    async def warm(self) -> None:
+        """Open the connection now (the call just connected), so the first real request skips the handshake."""
+        try:
+            await self._http.head("/", timeout=5.0)
+        except httpx.HTTPError:
+            pass  # only a head start: the real request will connect if this did not
 
     @property
     def configured(self) -> bool:

@@ -228,7 +228,7 @@ class SlowStreamingBrain:
 
         from app.core.llm import LLMResult
 
-        parts = ["नमस्ते, मैं डिलीवरी से बोल रही हूँ। ", "क्या मेरी बात राहुल जी से हो रही है?"]
+        parts = ["जी राहुल जी, धन्यवाद। ", "कल शाम पाँच से सात बजे ठीक रहेगा?"]
         for i, part in enumerate(parts):
             if on_text:
                 await on_text(part)
@@ -252,12 +252,30 @@ class TimedSpeech(FakeSpeech):
 
 
 def test_the_voice_starts_on_the_first_sentence_while_the_ai_is_still_writing(client):
-    brain, fake = SlowStreamingBrain(), TimedSpeech([])
+    brain, fake = SlowStreamingBrain(), TimedSpeech(["haan main Rahul"])
     app.state.rescue_brain, app.state.speech = brain, fake
     with client.websocket_connect("/ws/duplex") as ws:
         ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until(ws, "listening")  # the fixed greeting: no model involved
+        assert len(fake.spoken) == 2 and fake.spoken[0].startswith("नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ")
+        ws.send_bytes(utterance())
         msgs, audio = read_until(ws, "listening")
-    assert fake.spoken == ["नमस्ते, मैं डिलीवरी से बोल रही हूँ।", "क्या मेरी बात राहुल जी से हो रही है?"]
-    assert fake.spoken_at[0] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
+    assert fake.spoken[2:] == ["जी राहुल जी, धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]
+    assert fake.spoken_at[2] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
     turn = next(m for m in msgs if m["type"] == "agent")["turn"]
-    assert turn["say"].startswith("नमस्ते") and turn["first_text_ms"] == 1.0
+    assert turn["say"].startswith("जी राहुल जी") and turn["first_text_ms"] == 1.0
+
+
+def test_short_repeated_lines_are_spoken_from_the_cache(client):
+    from app.duplex import session
+
+    session.AUDIO_CACHE.clear()
+    first, second = FakeSpeech([]), FakeSpeech([])
+    for fake in (first, second):
+        app.state.speech = fake
+        with client.websocket_connect("/ws/duplex") as ws:
+            ws.send_json({"type": "start", "awb": "AWB1001"})
+            _, audio = read_until(ws, "listening")
+        assert audio  # the caller hears the greeting both times
+    opening = "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ।"
+    assert opening in first.spoken and opening not in second.spoken  # made once, replayed the second time

@@ -16,7 +16,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +31,10 @@ log = logging.getLogger(__name__)
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 SendBytes = Callable[[bytes], Awaitable[None]]
 PLAYBACK_MARGIN_S = 0.25  # the browser's own buffering before sound comes out
+# Short lines that come back again and again (the greeting's first sentence, "जी, एक सेकंड।") are made once and
+# replayed from memory. Keyed by speech adapter, text and language, so a new voice never replays an old one's audio.
+AUDIO_CACHE: OrderedDict[tuple[str, str, str], list[bytes]] = OrderedDict()
+AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
 
 
 @dataclass
@@ -64,9 +69,12 @@ class DuplexSession:
         return self.reply is not None and not self.reply.done()
 
     async def start(self) -> None:
-        """The call connects: the agent speaks first."""
+        """The call connects: the agent speaks first (a fixed greeting), and the model connection opens meanwhile."""
+        warm = getattr(self.call.brain, "warm", None)
+        if warm is not None:
+            asyncio.create_task(warm())  # TCP + TLS to the model provider now, not on the customer's first turn
         await self.set_state("thinking")
-        self.reply = asyncio.create_task(self._respond(None, None))
+        self.reply = asyncio.create_task(self._respond(None, time.perf_counter()))
 
     # ---- LISTENING: called for every chunk of mic audio --------------------------------------------
 
@@ -108,7 +116,7 @@ class DuplexSession:
             # The pipeline: AI words ─► sentence splitter ─► queue ─► speaker task (TTS ─► browser).
             # The speaker starts on the FIRST finished sentence while the AI is still writing the rest.
             t0 = time.perf_counter()
-            splitter, queue = SentenceSplitter(), asyncio.Queue[str | None]()
+            splitter, queue = SentenceSplitter(early_first=True), asyncio.Queue[str | None]()
             voice = _Voice()
 
             def emit(sentences: list[str]) -> None:
@@ -163,7 +171,7 @@ class DuplexSession:
             if voice.started_at is None:
                 await self.set_state("speaking")
             await self.send_json({"type": "audio_start", "text": sentence, "rate": 24_000})
-            async for chunk in self.speech.tts(sentence, self.language):
+            async for chunk in self._audio(sentence):
                 if voice.started_at is None:
                     voice.started_at = time.perf_counter()  # playback starts about now
                     if heard_at is not None:
@@ -171,6 +179,23 @@ class DuplexSession:
                 voice.audio_s += len(chunk) / 2 / 24_000
                 await self.send_bytes(chunk)
             await self.send_json({"type": "audio_end", "text": sentence})
+
+    async def _audio(self, sentence: str) -> AsyncIterator[bytes]:
+        """The voice for one sentence: from the cache if this short line was made before, else made now."""
+        key = (type(self.speech).__name__, sentence, self.language)
+        if key in AUDIO_CACHE:
+            AUDIO_CACHE.move_to_end(key)
+            for chunk in AUDIO_CACHE[key]:
+                yield chunk
+            return
+        chunks: list[bytes] = []
+        async for chunk in self.speech.tts(sentence, self.language):
+            chunks.append(chunk)
+            yield chunk
+        if len(sentence) <= CACHE_MAX_CHARS:  # only short, likely-to-repeat lines; whole replies stay fresh
+            AUDIO_CACHE[key] = chunks
+            while len(AUDIO_CACHE) > AUDIO_CACHE_SIZE:
+                AUDIO_CACHE.popitem(last=False)
 
     async def set_state(self, state: str) -> None:
         await self.send_json({"type": "state", "state": state})

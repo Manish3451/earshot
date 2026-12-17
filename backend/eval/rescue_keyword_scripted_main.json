@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-17T08:41:12+00:00",
+ "finished_at": "2026-12-17T09:06:34+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -18,7 +18,7 @@
    "errors": 0,
    "agent_turns_mean": 3.7,
    "think_ms": {
-    "n": 87,
+    "n": 77,
     "p50": 0.1,
     "p95": 0.1,
     "max": 0.5
@@ -43,7 +43,6 @@
      },
      "agent_turns": 4,
      "think_ms": [
-      0.0,
       0.1,
       0.5,
       0.1,
@@ -56,7 +55,7 @@
      ],
      "transcript": [
       {
-       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -76,7 +75,7 @@
           "ok": true,
           "stage": "EXPLAIN"
          },
-         "ms": 0.01
+         "ms": 0.0
         },
         {
          "name": "set_stage",
@@ -202,7 +201,6 @@
      "agent_turns": 4,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.1,
@@ -214,7 +212,7 @@
      ],
      "transcript": [
       {
-       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -322,7 +320,7 @@
           "day": "2026-12-19",
           "window": "10:00-12:00"
          },
-         "ms": 0.04
+         "ms": 0.05
         },
         {
          "name": "set_stage",
@@ -360,7 +358,6 @@
      },
      "agent_turns": 5,
      "think_ms": [
-      0.0,
       0.1,
       0.1,
       0.1,
@@ -375,7 +372,7 @@
      ],
      "transcript": [
       {
-       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -543,7 +540,6 @@
      "agent_turns": 3,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.0,
@@ -552,7 +548,7 @@
      ],
      "transcript": [
       {
-       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "agent": "Hello, this is Earshot Delivery calling. Am I speaking with Arjun?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -642,7 +638,6 @@
      "agent_turns": 4,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.1,
@@ -654,7 +649,7 @@
      ],
      "transcript": [
       {
-       "agent": "Hello, this is Earshot Delivery. Am I speaking with Arjun?",
+       "agent": "Hello, this is Earshot Delivery calling. Am I speaking with Arjun?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -800,12 +795,11 @@
      "agent_turns": 2,
      "think_ms": [
       0.0,
-      0.0,
       0.0
      ],
      "transcript": [
       {
-       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -827,7 +821,7 @@
           "awb": "AWB1005",
           "status": "ESCALATED"
          },
-         "ms": 0.03
+         "ms": 0.02
         }
        ]
       }
@@ -854,7 +848,6 @@
      "agent_turns": 3,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.0,
@@ -862,7 +855,7 @@
      ],
      "transcript": [
       {
-       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -943,7 +936,6 @@
      "agent_turns": 4,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.1,
@@ -956,7 +948,7 @@
      ],
      "transcript": [
       {
-       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -1029,7 +1021,7 @@
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -1064,7 +1056,7 @@
           "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.04
+         "ms": 0.05
         },
         {
          "name": "notify_driver",
@@ -1075,7 +1067,7 @@
           "ok": true,
           "driver_id": 1
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -1113,7 +1105,6 @@
      "agent_turns": 5,
      "think_ms": [
       0.0,
-      0.0,
       0.1,
       0.1,
       0.1,
@@ -1127,7 +1118,7 @@
      ],
      "transcript": [
       {
-       "agent": "Namaste, main Earshot Delivery se bol raha hoon. Kya meri baat Rahul ji se ho rahi hai?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
@@ -1300,7 +1291,6 @@
      },
      "agent_turns": 3,
      "think_ms": [
-      0.0,
       0.2,
       0.1,
       0.1,
@@ -1309,7 +1299,7 @@
      ],
      "transcript": [
       {
-       "agent": "नमस्ते, मैं Earshot Delivery से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       },
