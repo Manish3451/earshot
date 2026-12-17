@@ -228,3 +228,17 @@ each model plugs in through an adapter that `.env` picks.
 - **Some waits are on purpose:** the booking turn still takes 2 trips, because the agent must not say "booked" before the database confirms it.
 
 **Check yourself:** why can't `_advance_after` move the stage after `update_address`? (Hint: what might the customer do next?)
+
+## Milestone: faster answers, block A (2026-12-17)
+**What:** an instant greeting, a filler line while a booking runs, the voice starting at the first comma, warm connections, and rule 6 (EVAL.md 7h).
+
+**Read:** `GREETING` and `FILLER` at the top of [agent.py](../../backend/app/rescue/agent.py), the `asked` / `wait_for_answer` lines in `turn()`; `early_first` in [sentences.py](../../backend/app/voice/sentences.py); `AUDIO_CACHE` and `_audio` in [session.py](../../backend/app/duplex/session.py); `keepalive_expiry` and `warm()` in [llm.py](../../backend/app/core/llm.py).
+
+**Key ideas:**
+- **Don't ask an AI for what code already knows:** the greeting is always the same, so code says it. Instant, and identical on every call.
+- **Hiding vs removing a wait:** the filler hides the booking's wait, while the fixed greeting removes the greeting's wait.
+- **Defaults can be slow:** httpx drops idle connections after 5 s, so most turns paid a fresh secure handshake.
+- **Testing finds behaviour bugs, not just speed:** the AI booked without waiting for "yes". Rule 6 fixes it in code: a question ends the turn.
+- **Look at the slow tail, not just the median:** 2 of 10 turns waited ~4 s on the model provider.
+
+**Check yourself:** why does the filler only help ~0.2 s at the median when a trip to the model is ~0.6 s? (Hint: when does the filler start?)
