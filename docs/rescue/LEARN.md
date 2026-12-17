@@ -311,3 +311,22 @@ history afterwards:  "नमस्ते, मैं अर्थशॉट डि
 1. *Partial vs final transcripts*: streaming STT products send both. Partials can change ("rahul" → "राहुल"); only the final one is acted on.
 2. *We fake streaming*: Maya Transcribe is not a streaming model, so we re-run it on growing audio. True streaming models (e.g. AI4Bharat IndicConformer in streaming mode, Deepgram, Sarvam streaming) keep state and only process new audio. That is part of the STT shoot-out.
 - Check yourself: why must a live result check `utterance == self.utterance` before it is shown?
+
+## Milestone: call-log database
+
+**What changed, and where**
+- `backend/app/calllog.py`: `CallLog` (two SQLite tables: `calls`, `lines`) and `Recorder`, which writes the log from the same messages the browser gets.
+- `backend/app/api/duplex_routes.py`: `send_json` also calls `recorder.see(msg)`. The call logic itself was not touched.
+- `backend/app/api/calls_routes.py`: `GET /api/calls`, `GET /api/calls/{id}`. `frontend/src/views/Calls.tsx`: the "past calls" tab.
+
+```
+session ─► send_json ─┬─► browser
+                      └─► Recorder.see(msg) ─► calls.db
+```
+
+**Learn this**
+1. *Observer pattern*: the recorder watches events instead of being called from inside the logic, so logging can never change what the agent does (and `see()` swallows its own errors).
+2. *One row per call + one row per line* (a one-to-many relation, `lines.call_id → calls.id`): the standard shape for conversations, orders + items, etc.
+3. *Where the file lives matters*: on the pod without a network volume, `data/calls.db` is wiped when the pod stops. The deploy milestone adds the volume.
+- Read: SQLite docs, "Appropriate Uses For SQLite" (sqlite.org/whentouse.html).
+- Check yourself: why does the outcome come from the `dms` message and not from the agent's words?
