@@ -58,6 +58,27 @@ The scorer checks the **final state of the delivery system** (status, slot, land
 
 Run: the same server; open the **rescue call** tab. Free by default (`RESCUE_BRAIN=keyword`). Tests: 45 new (`tests/test_dms_tools.py`, `test_rescue_agent.py`, `test_rescue_ws.py`). Eval: `uv run python -m eval.rescue_eval [--script alt]` (free) or `--brain llm --customer llm` (paid).
 
+### Live voice call (GPU): talk to it like a phone call
+
+The **live call** tab: the microphone streams the whole time, the server hears when you stop, and the agent answers in a Hindi voice made on a GPU (RunPod RTX 4090: Maya Transcribe to hear, DeepSeek to think, Maya 2 to speak, Nivedita at 1.25x).
+
+| what (measured on the pod, scripted real-voice calls; small samples) | before today | now |
+|---|---|---|
+| answer starts after the customer stops talking, first reply | 2.13 s median (7g, before the speed fix) | **0.33–0.72 s** (7j) |
+| answer starts, booking turn | 2.05 s median (7h) | **0.58–0.73 s** (7j) |
+| "जी।" acknowledgement | none | **~0.40 s**, every turn |
+| talk over the agent (barge-in) | ignored | stops, keeps only what you heard (7k) |
+| your words on screen while you talk | only at the end | live, every 0.7 s (7l) |
+| AI cost per customer turn | | ~$0.0002 (DeepSeek) |
+
+Times exclude ~0.3 s of network to the US pod. Every call is saved (**past calls** tab: transcript, tools, timings, outcome, cost). Deploy with a **Start GPU** button and auto-stop after 15 idle minutes: [docs/DEPLOY.md](docs/DEPLOY.md). Story: [docs/rescue/STORY.md](docs/rescue/STORY.md).
+
+```
+mic ══ WebSocket, nonstop ══► endpointer (Silero, 400 ms; STT starts at 200 ms) ─► Maya Transcribe
+      ◄═ voice chunks ══════  Maya 2 (1.25x) ◄─ sentence splitter ◄─ DeepSeek + tools ◄─┘
+      ◄═ "जी।" at once ═════  (talk over it: barge-in)
+```
+
 ## Layout
 ```
 backend/app/voice/sentences.py   streaming sentence splitter (. ! ? । ॥, decimals, abbreviations)
@@ -74,5 +95,12 @@ backend/app/rescue/brains.py     LLMBrain (OpenRouter tool calling) and KeywordB
 backend/app/rescue/customer.py   pretend customers: scripted lines, or an LLM playing a persona
 backend/app/api/rescue_routes.py WebSocket /ws/rescue, /api/rescue/shipments, /api/rescue/results
 backend/eval/rescue_eval.py      10 scenarios (rescue_scenarios.json) → scorecard
-frontend/src/views/Rescue.tsx    the rescue call tab: conversation, tool calls, live delivery system, scorecard
+frontend/src/views/Rescue.tsx    the text call tab: conversation, tool calls, live delivery system, scorecard
+
+backend/app/duplex/              live call: endpointer.py (turn ends, early STT, barge-in), session.py (hear → think → speak)
+backend/app/calllog.py           every live call saved (SQLite: calls + lines)
+backend/app/core/gate.py         access code + activity clock for a public deploy
+frontend/src/views/Call.tsx      the live call page (orb, captions, what the agent did); logic in lib/useLiveCall.ts
+speech/                          the GPU speech service: Maya Transcribe + Maya 2 (+ 1.25x WSOLA), RunPod scripts
+launcher/                        "Start GPU" page: wakes the pod, warm-up screen, opens the app
 ```

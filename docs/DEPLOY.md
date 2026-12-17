@@ -11,7 +11,7 @@ Two ways to run Earshot:
 
 ```
 you ─► launcher (Render, free) ── access code ──► RunPod API: resume pod ──► "warming up" screen
-                                                                              │ 1–3 min
+                                                                              │ cold start: not timed yet
 pod (RTX 4090, network volume at /workspace):                                 ▼
   boot.sh ─► Maya 2 :8080 ─► speech :8100 ─► app :8000 ◄── https://<pod>-8000.proxy.runpod.net/?code=…
          └─► idle_stop.sh: no call for 15 min ─► the pod stops itself (only the disk bills)

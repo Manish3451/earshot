@@ -330,3 +330,33 @@ session ─► send_json ─┬─► browser
 3. *Where the file lives matters*: on the pod without a network volume, `data/calls.db` is wiped when the pod stops. The deploy milestone adds the volume.
 - Read: SQLite docs, "Appropriate Uses For SQLite" (sqlite.org/whentouse.html).
 - Check yourself: why does the outcome come from the `dms` message and not from the agent's words?
+
+## Milestone: new UI (from the mockup)
+
+**What changed, and where**
+- `frontend/src/lib/useLiveCall.ts`: all call logic (WebSocket, mic, player, server messages) as one React hook.
+- `frontend/src/views/Call.tsx`: only drawing: the orb (its rings show who has the turn), captions, the shipment card, "what the agent did" (from real stages and tools), the outcome (from the delivery system's status).
+
+**Learn this**
+1. *Custom hooks separate logic from looks*: the same `useLiveCall()` could drive a phone-sized page tomorrow.
+2. *Derive, don't store*: the checklist is computed from `stage` + `tools` on every render, so it can never disagree with them.
+- Read: React docs, "Reusing Logic with Custom Hooks" (react.dev).
+
+## Milestone: deploy kit (Start GPU)
+
+**What changed, and where**
+- `backend/app/core/gate.py`: ACCESS_CODE for `/api/*` and `/ws/*` (header, or `?code=` for the WebSocket) + an activity clock; `GET /api/activity`.
+- `speech/runpod/boot.sh` (everything at pod start), `idle_stop.sh` (stops the pod after 15 idle minutes with `runpodctl`).
+- `launcher/`: a free always-on page: code → RunPod API `podResume` → polls `stopped → booting → loading → ready` → opens the app.
+- `scripts/smoke_test.py`: a free check of a deployed app. `docs/DEPLOY.md`: the steps, including the ones only you can do.
+
+```
+launcher ─code─► RunPod: resume ─► boot.sh ─► Maya 2 ─► speech ─► app ─► idle_stop.sh (15 min) ─► stop
+```
+
+**Learn this**
+1. *Scale to zero*: an expensive machine that sleeps when unused, woken by a cheap one that never sleeps.
+2. *Where data lives*: the current pod's `/workspace` is on the container disk, which a stop wipes; a network volume survives.
+3. *Defense in depth*: code on the launcher, code on the app, a spend cap on the server, a lockout on guesses.
+- Read: RunPod docs, "Pods: storage" (container disk vs volume vs network volume) and "Manage Pods" (stop vs terminate).
+- Check yourself: why is `/api/activity` left open while `/api/calls` needs the code? What keeps `idle_stop.sh` from stopping the pod in the middle of a call?
