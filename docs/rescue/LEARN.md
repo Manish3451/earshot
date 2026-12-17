@@ -190,3 +190,24 @@ Step 10 (evals), 11 (databases), 14 (agents and tool use), 16 (testing), 18 (asy
 
 ## Tiny exercise (after sprint 1, day 1)
 In `projects/05-earshot/backend`, open `app/dms/tools.py`, delete the idempotency check at the top of `reschedule`, and run `uv run pytest tests/test_dms_tools.py`. Which test fails, and what would that bug have cost a real customer?
+
+## Milestone: ports and adapters (2026-12-17)
+**What:** the agent never knows which hearing, voice or AI model it uses. It talks to three fixed shapes (ports), and
+each model plugs in through an adapter that `.env` picks.
+
+**Read in this order (about 30 min):**
+1. [backend/app/ports.py](../../backend/app/ports.py): the three ports and the diagram. Just the shapes, no logic.
+2. [backend/app/adapters.py](../../backend/app/adapters.py): `make_speech` and `make_brain`, the only code that knows which adapters exist.
+3. [backend/app/duplex/speech_client.py](../../backend/app/duplex/speech_client.py): two adapters for the same port (`SpeechClient` for the GPU service, `FakeSpeech` for no speech).
+4. [speech/speech/ports.py](../../speech/speech/ports.py), then the `EARS` and `VOICES` tables at the bottom of `stt.py` and `tts.py`: the same idea inside the speech service.
+5. [backend/tests/test_adapters.py](../../backend/tests/test_adapters.py): the contract every adapter must pass.
+
+**Key ideas:**
+- **Protocol** (Python `typing.Protocol`): "anything with these methods fits". No inheritance needed. That's duck typing with a checklist.
+- **Factory:** one function that reads a setting and builds the right object, so the rest of the code never uses `if model == ...`.
+- **Fail loudly:** a typo like `TTS_BACKEND=mayaa` stops startup instead of quietly using another voice.
+- **Contract tests:** the same test runs against every adapter, so swapping models is measured, not hoped.
+
+**Try it:** `STT_PROVIDER=fake TTS_PROVIDER=fake uv run uvicorn app.main:app` runs the whole app with no GPU.
+**Break it on purpose:** set `TTS_PROVIDER=sarvam` and start the app. Read the error, then find the line that raised it.
+**Read more:** the "Hexagonal architecture" article by Alistair Cockburn (who coined "ports and adapters"); the Python docs on `typing.Protocol` (PEP 544).
