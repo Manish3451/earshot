@@ -5,9 +5,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.adapters import make_brain, make_speech
+from app.api.calls_routes import router as calls_router
 from app.api.duplex_routes import router as duplex_router
 from app.api.rescue_routes import router as rescue_router
 from app.api.routes import router
+from app.calllog import CallLog
 from app.core.config import get_settings
 from app.core.llm import LLMClient
 from app.core.web import configure, mount_frontend
@@ -25,6 +27,7 @@ async def lifespan(app: FastAPI):
     # The adapters (.env picks them, app/adapters.py builds them): brain, ears, voice.
     app.state.rescue_brain = make_brain(settings, app.state.llm)
     app.state.speech = make_speech(settings)
+    app.state.call_log = CallLog(settings.call_log_db)
     app.state.make_endpointer = lambda: make_endpointer(settings.endpointer, settings.endpoint_silence_ms)
     yield
     await app.state.speech.aclose()
@@ -36,4 +39,5 @@ configure(app, settings)
 app.include_router(router)
 app.include_router(rescue_router)
 app.include_router(duplex_router)
+app.include_router(calls_router)
 mount_frontend(app, settings.static_dir)

@@ -21,6 +21,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.api.rescue_routes import fresh_dms
+from app.calllog import Recorder
 from app.core.config import get_settings
 from app.duplex.session import DuplexSession
 from app.rescue.agent import RescueCall
@@ -35,9 +36,13 @@ async def duplex(ws: WebSocket) -> None:
     await ws.accept()
     lock = asyncio.Lock()  # listening and responding both send; one message at a time on the wire
 
+    recorder: Recorder | None = None
+
     async def send_json(msg: dict[str, Any]) -> None:
         async with lock:
             await ws.send_json(msg)
+        if recorder is not None:
+            recorder.see(msg)  # the call log listens to the same messages the browser gets
 
     async def send_bytes(data: bytes) -> None:
         async with lock:
@@ -62,6 +67,9 @@ async def duplex(ws: WebSocket) -> None:
             if data.get("type") == "start":
                 if session:
                     await session.close()
+                if recorder:
+                    recorder.finish()
+                    recorder = None
                 try:
                     call = RescueCall(fresh_dms(), str(data.get("awb", "")), ws.app.state.rescue_brain)
                 except ValueError as e:
@@ -78,6 +86,9 @@ async def duplex(ws: WebSocket) -> None:
                     live_words=get_settings().live_words,
                 )
                 brain = ws.app.state.rescue_brain
+                s = call.shipment
+                log_ = ws.app.state.call_log
+                recorder = Recorder(log_, log_.start(call.awb, s["customer_name"], s["language"], brain.name))
                 await send_json(
                     {
                         "type": "call",
@@ -86,6 +97,7 @@ async def duplex(ws: WebSocket) -> None:
                         "shipment": call.shipment,
                         "endpointer": type(session.endpointer).__name__.removesuffix("Endpointer").lower(),
                         "silence_ms": session.endpointer.silence_ms,
+                        "call_id": recorder.call_id,
                     }
                 )
                 await session.start()
@@ -94,3 +106,5 @@ async def duplex(ws: WebSocket) -> None:
     finally:
         if session:
             await session.close()
+        if recorder:
+            recorder.finish()
