@@ -74,6 +74,7 @@ async def duplex(ws: WebSocket) -> None:
                     send_bytes,
                     ws.app.state.make_endpointer(),
                     instant_ack=get_settings().instant_ack,
+                    barge_in=get_settings().barge_in,
                 )
                 brain = ws.app.state.rescue_brain
                 await send_json(

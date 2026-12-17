@@ -30,9 +30,9 @@ def utterance(speech_ms: int = 800) -> bytes:
 def test_one_utterance_gives_start_then_end_with_the_audio():
     ep = EnergyEndpointer()
     events = ep.feed(utterance(800))
-    assert [e.kind for e in events] == ["speech_start", "maybe_end", "speech_end"]
-    end = events[2]
-    assert events[1].pause == end.pause  # the early transcript can be used: nothing was said after it
+    assert [e.kind for e in events] == ["speech_start", "speech_confirmed", "maybe_end", "speech_end"]
+    end = events[3]
+    assert events[2].pause == end.pause  # the early transcript can be used: nothing was said after it
     assert 750 <= end.speech_ms <= 850
     seconds = len(end.audio) / 2 / RATE
     assert 0.8 + 0.6 <= seconds <= 0.3 + 0.8 + 0.8  # pre-roll + speech + the silence window
@@ -42,7 +42,7 @@ def test_feeding_in_tiny_pieces_gives_the_same_result():
     ep = EnergyEndpointer()
     audio = utterance(600)
     events = [e for i in range(0, len(audio), 100) for e in ep.feed(audio[i : i + 100])]  # 50-sample pieces
-    assert [e.kind for e in events] == ["speech_start", "maybe_end", "speech_end"]
+    assert [e.kind for e in events] == ["speech_start", "speech_confirmed", "maybe_end", "speech_end"]
 
 
 def test_a_short_blip_is_not_speech():
@@ -54,6 +54,7 @@ def test_a_short_blip_is_not_speech():
 def test_a_pause_shorter_than_the_silence_window_keeps_the_turn_open():
     ep = EnergyEndpointer(silence_ms=700)
     events = ep.feed(quiet(300) + tone(500) + quiet(400) + tone(500) + quiet(900))  # "kal... shaam"
+    events = [e for e in events if e.kind != "speech_confirmed"]
     assert [e.kind for e in events] == ["speech_start", "maybe_end", "maybe_end", "speech_end"]
     assert events[3].speech_ms >= 950
     assert events[1].pause != events[3].pause  # "kal..." was a guess too early: never used
@@ -63,7 +64,7 @@ def test_a_pause_shorter_than_the_silence_window_keeps_the_turn_open():
 
 def test_early_end_can_be_switched_off():
     ep = EnergyEndpointer(early_ms=0)
-    assert [e.kind for e in ep.feed(utterance(600))] == ["speech_start", "speech_end"]
+    assert [e.kind for e in ep.feed(utterance(600))] == ["speech_start", "speech_confirmed", "speech_end"]
 
 
 # ---- a live call, end to end ------------------------------------------------------------------
@@ -198,7 +199,9 @@ def test_silero_hears_a_real_sentence_and_ends_the_turn_about_400_ms_after():
     speech = speech_clip()
     lead, tail = quiet(500), quiet(1500)
     events = feed_in_frames(SileroEndpointer(), lead + speech + tail)
-    kinds = [e.kind for e, _ in events if e.kind != "maybe_end"]  # "maybe" fires at pauses; only the end counts
+    kinds = [
+        e.kind for e, _ in events if e.kind not in ("maybe_end", "speech_confirmed")
+    ]  # "maybe" fires at pauses; only the end counts
     assert kinds == ["speech_start", "speech_end"]
     end_event, at = next(x for x in events if x[0].kind == "speech_end")
     assert len(end_event.audio) > len(speech) * 0.8  # the utterance came back whole
@@ -297,3 +300,71 @@ def test_short_repeated_lines_are_spoken_from_the_cache(client):
         assert audio  # the caller hears the greeting both times
     opening = "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ।"
     assert opening in first.spoken and opening not in second.spoken  # made once, replayed the second time
+
+
+def test_speech_is_confirmed_once_after_300_ms_and_a_cough_never_is():
+    ep = EnergyEndpointer()
+    events = ep.feed(quiet(300) + tone(1000) + quiet(900))
+    assert [e.kind for e in events].count("speech_confirmed") == 1
+    assert 280 <= next(e for e in events if e.kind == "speech_confirmed").speech_ms <= 320
+    assert "speech_confirmed" not in [e.kind for e in EnergyEndpointer().feed(quiet(300) + tone(150) + quiet(900))]
+
+
+# ---- barge-in -----------------------------------------------------------------------------------
+
+
+class LongVoiceSpeech(FakeSpeech):
+    async def tts(self, text: str, language: str):
+        self.spoken.append(text)
+        yield b"\x01\x00" * 24_000  # 1 s of audio per sentence: the agent is still "talking" when we cut in
+
+
+def read_until_type(ws, kind: str):
+    msgs = []
+    while True:
+        m = ws.receive()
+        if m.get("bytes") is not None:
+            continue
+        import json
+
+        msgs.append(json.loads(m["text"]))
+        assert msgs[-1]["type"] != "error", msgs[-1]
+        if msgs[-1]["type"] == kind:
+            return msgs
+
+
+def test_talking_over_the_agent_stops_it_and_it_remembers_only_what_was_heard(client):
+    app.state.speech = LongVoiceSpeech(["Ruko, main Rahul hi hoon"])
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until_type(ws, "audio_start")  # the greeting is playing
+        ws.send_bytes(utterance())  # the customer talks over it
+        msgs = read_until_type(ws, "barge_in")
+        greeting = next(m for m in msgs if m["type"] == "agent")["turn"]["say"]  # its text was already on screen
+        assert msgs[-1]["shown"] is True and msgs[-1]["heard"] != greeting  # cut off: not the whole greeting
+        after = read_until_type(ws, "agent")  # then what they said is answered as a normal turn
+        assert "interrupted" not in after[-1]
+        assert any(m["type"] == "transcript" and m["text"] == "Ruko, main Rahul hi hoon" for m in after)
+
+
+def test_barge_in_can_be_switched_off(client, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "barge_in", False)
+    app.state.speech = LongVoiceSpeech([])
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until_type(ws, "audio_start")
+        ws.send_bytes(utterance())
+        msgs = read_until_type(ws, "user_speech_end")
+        assert msgs[-1].get("ignored") == "agent was busy" and all(m["type"] != "barge_in" for m in msgs)
+
+
+def test_heard_counts_whole_sentences_then_a_share_of_the_cut_one():
+    from app.duplex.session import PLAYBACK_MARGIN_S, _Voice
+
+    v = _Voice(started_at=100.0, audio_s=4.0, parts=[("जी राहुल जी,", 0.0), ("आपका पार्सल कल शाम आएगा।", 1.0)])
+    assert v.heard(100.0 + PLAYBACK_MARGIN_S + 0.2) == ""  # nothing yet
+    assert v.heard(100.0 + PLAYBACK_MARGIN_S + 0.5) == "जी"  # half of a 3-word sentence: 1 word
+    assert v.heard(100.0 + PLAYBACK_MARGIN_S + 2.5) == "जी राहुल जी, आपका पार्सल"  # half of the second
+    assert v.heard(100.0 + PLAYBACK_MARGIN_S + 9) == "जी राहुल जी, आपका पार्सल कल शाम आएगा।"

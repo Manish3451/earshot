@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # much silence. Empty = the endpointer's own default (silero 400 ms, energy 700 ms).
     # Say "जी।" the instant the customer stops talking (cached audio), while hearing and thinking run.
     instant_ack: bool = True
+    barge_in: bool = True  # the customer can interrupt the agent (BARGE_IN=false: agent always finishes)
     endpointer: str = "silero"
     endpoint_silence_ms: int | None = None
     # Shared secret for the speech service (must match SPEECH_TOKEN on the pod). Empty = local, no token.

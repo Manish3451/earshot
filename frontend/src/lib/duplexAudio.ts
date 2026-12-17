@@ -65,7 +65,7 @@ export class Player {
     src.onended = () => this.sources.delete(src);
   }
 
-  /** Silence everything now (D4 barge-in will call this). */
+  /** Silence everything now: called on barge-in. */
   stop(): void {
     this.sources.forEach((s) => s.stop());
     this.sources.clear();

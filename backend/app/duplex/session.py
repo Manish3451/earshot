@@ -5,10 +5,11 @@ Two things run AT THE SAME TIME (that is what makes it duplex, not walkie-talkie
     LISTENING  (on_audio, for every mic frame)         RESPONDING (a separate asyncio Task per reply)
     frames ─► endpointer ─► speech_end ─┐               utterance ─► STT ─► agent turn ─► per sentence: TTS ─► audio out
                                         └──── starts ──►
-    keeps running WHILE the agent speaks  ◄──────────── so in D4 a new speech_start can CANCEL this task (barge-in)
+    keeps running WHILE the agent speaks  ◄──────────── so 300 ms of customer speech can CANCEL this task (barge-in)
 
-D1 (now): speech that arrives while the agent is replying is reported to the browser but not acted on.
-D4: it will cancel the reply (barge-in) and trim the history to what the customer actually heard.
+Barge-in: the reply task is cancelled (no more audio leaves), the browser drops what it has queued, and the agent's
+history is cut to what the customer actually heard. The model's turn itself is never cut in half (that could leave a
+tool call without its result): it finishes quietly in the background, and the next turn waits for it.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
@@ -43,10 +44,29 @@ ACK = {"en": "Okay.", "hi": "जी।"}
 
 @dataclass
 class _Voice:
-    """What has been spoken in this reply: when the first sound left, and how many seconds were sent."""
+    """What has been spoken in this reply: when the first sound left, how many seconds were sent, and where each
+    sentence starts in that audio (so a barge-in can tell how much the customer heard)."""
 
     started_at: float | None = None
     audio_s: float = 0.0
+    parts: list[tuple[str, float]] = field(default_factory=list)  # (sentence, its start in seconds of audio)
+
+    def heard(self, now: float) -> str:
+        """The words that had come out of the speaker by `now`: whole sentences, then part of the one cut off."""
+        if self.started_at is None:
+            return ""
+        played = now - self.started_at - PLAYBACK_MARGIN_S
+        out = []
+        for i, (text, at) in enumerate(self.parts):
+            if at >= played:
+                break
+            end = self.parts[i + 1][1] if i + 1 < len(self.parts) else self.audio_s
+            if end <= played:
+                out.append(text)
+            else:  # cut off in the middle: keep the share of words that fits the time played
+                words = text.split()
+                out.append(" ".join(words[: int(len(words) * (played - at) / max(end - at, 1e-6))]))
+        return " ".join(w for w in out if w)
 
 
 def ms_since(t: float) -> float:
@@ -62,12 +82,18 @@ class DuplexSession:
         send_bytes: SendBytes,
         endpointer: Endpointer | None = None,
         instant_ack: bool = False,
+        barge_in: bool = False,
     ):
         self.call, self.speech = call, speech
         self.send_json, self.send_bytes = send_json, send_bytes
         self.endpointer = endpointer or make_endpointer()
         self.reply: asyncio.Task[None] | None = None  # the agent's current reply, if any
         self.early: tuple[int, asyncio.Task[dict]] | None = None  # (pause number, transcript started at 200 ms)
+        self.barge_in = barge_in
+        self.voice: _Voice | None = None  # the current reply's spoken audio
+        self.thinking: asyncio.Task[Any] | None = None  # the current reply's model turn
+        self.ack_task: asyncio.Task[None] | None = None
+        self.settling: asyncio.Task[None] | None = None  # after a barge-in: waits for the turn, then trims history
         self.language = call.shipment["language"]
         self.ack = ACK["en" if self.language == "en" else "hi"] if instant_ack else None
 
@@ -93,6 +119,10 @@ class DuplexSession:
                 if not self.responding and not self.call.done:
                     self._drop_early()
                     self.early = (ev.pause, asyncio.create_task(self.speech.stt(ev.audio)))
+                continue
+            if ev.kind == "speech_confirmed":  # 300 ms of real speech
+                if self.barge_in and self.responding and not self.call.done:
+                    await self._interrupt()
                 continue
             if ev.kind == "speech_start":
                 await self.send_json({"type": "user_speech_start", "while_agent_busy": self.responding})
@@ -125,10 +155,13 @@ class DuplexSession:
         """heard_at = when the endpointer decided the customer had finished (after the silence window)."""
         timings: dict[str, Any] = {"endpoint_wait_ms": self.endpointer.silence_ms if audio else 0}
         ack: asyncio.Task[None] | None = None
+        self.thinking, self.voice, self.agent_shown = None, None, False  # nothing of THIS reply exists yet
         try:
             text = None
             if audio is not None and self.ack:
-                ack = asyncio.create_task(self._say_ack(heard_at, timings))  # plays while we hear and think
+                ack = self.ack_task = asyncio.create_task(
+                    self._say_ack(heard_at, timings)
+                )  # plays while we hear and think
             if audio is not None:
                 await self.set_state("hearing")
                 stt = await early_stt if early_stt else await self.speech.stt(audio)
@@ -144,7 +177,7 @@ class DuplexSession:
             # The speaker starts on the FIRST finished sentence while the AI is still writing the rest.
             t0 = time.perf_counter()
             splitter, queue = SentenceSplitter(early_first=True), asyncio.Queue[str | None]()
-            voice = _Voice()
+            voice = self.voice = _Voice()
 
             def emit(sentences: list[str]) -> None:
                 for sentence in sentences:
@@ -154,9 +187,13 @@ class DuplexSession:
             async def on_say(piece: str) -> None:
                 emit(splitter.feed(piece))
 
+            if self.settling is not None:
+                await self.settling  # an interrupted turn must finish (and be trimmed) before the next one starts
             speaker = asyncio.create_task(self._speak(queue, voice, heard_at, timings, ack))
             try:
-                turn = await self.call.turn(text, on_say)
+                # shield: a barge-in cancels THIS task (and the speaker), but the model's turn runs to its end
+                self.thinking = asyncio.create_task(self.call.turn(text, on_say))
+                turn = await asyncio.shield(self.thinking)
                 emit(splitter.flush())
             except BaseException:
                 speaker.cancel()
@@ -167,8 +204,13 @@ class DuplexSession:
             if turn.first_text_ms is not None:
                 timings["llm_first_text_ms"] = turn.first_text_ms
             await self.send_json({"type": "agent", "turn": turn.to_dict()})
+            self.agent_shown = True
             await self.send_json(self._dms())
-            await speaker
+            try:
+                await speaker
+            except asyncio.CancelledError:
+                speaker.cancel()
+                raise
             await self.send_json({"type": "turn_timings", "timings": timings})
             # Audio is SENT much faster than it PLAYS (3 s of speech leaves in ~0.1 s). Stay "speaking" until the
             # browser has played it, or the agent's own voice from the speakers could be heard as the customer.
@@ -215,6 +257,7 @@ class DuplexSession:
             if voice.started_at is None:
                 await self.set_state("speaking")
             await self.send_json({"type": "audio_start", "text": sentence, "rate": 24_000})
+            voice.parts.append((sentence, voice.audio_s))
             async for chunk in self._audio(sentence):
                 if voice.started_at is None:
                     voice.started_at = time.perf_counter()  # playback starts about now
@@ -251,6 +294,33 @@ class DuplexSession:
         from app.api.rescue_routes import snapshot  # the same snapshot the text call uses
 
         return snapshot(self.call.dms, self.call.awb)
+
+    async def _interrupt(self) -> None:
+        """Barge-in: stop talking NOW, and remember only what the customer heard."""
+        assert self.reply is not None
+        heard = self.voice.heard(time.perf_counter()) if self.voice else ""
+        self.reply.cancel()
+        if self.ack_task is not None:
+            self.ack_task.cancel()
+        # The browser drops the audio it has queued. shown: the agent's line is already on screen (mark it, not add it)
+        await self.send_json({"type": "barge_in", "heard": heard, "shown": self.agent_shown})
+        await self.set_state("listening")
+        self.settling = asyncio.create_task(self._settle(self.thinking, heard, self.agent_shown))
+
+    async def _settle(self, thinking: asyncio.Task[Any] | None, heard: str, shown: bool) -> None:
+        try:
+            if thinking is None:
+                return  # cut off while still hearing: the model never saw this turn, there is nothing to trim
+            try:
+                turn = await thinking
+            except Exception:  # noqa: BLE001 - the old reply's error; the call goes on
+                return
+            self.call.interrupted(heard)
+            if not shown:
+                await self.send_json({"type": "agent", "turn": turn.to_dict(), "interrupted": True, "heard": heard})
+            await self.send_json(self._dms())
+        finally:
+            self.settling = None
 
     async def close(self) -> None:
         self._drop_early()

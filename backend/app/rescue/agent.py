@@ -316,6 +316,25 @@ class RescueCall:
             first_text_ms=first_text_ms,
         )
 
+    def interrupted(self, heard: str) -> None:
+        """Barge-in: the customer cut the agent off. Its history must hold only what the customer really heard,
+        or the model will believe it said things (a slot, a question) that never reached the customer's ear."""
+        turn = len(self.messages)
+        while turn > 0 and self.messages[turn - 1]["role"] != "user":
+            turn -= 1  # the messages after the customer's last message = this turn
+        note = f"{heard} … [the customer interrupted you here]" if heard else "[the customer interrupted you at once]"
+        kept, noted = [], False
+        for m in self.messages[turn:]:
+            if m["role"] == "assistant" and m.get("content"):
+                if not noted:
+                    m["content"], noted = note, True
+                elif m.get("tool_calls"):
+                    m["content"] = ""  # keep the tool call (its result follows it), drop the unheard words
+                else:
+                    continue  # words the customer never heard
+            kept.append(m)
+        self.messages[turn:] = kept if noted else [*kept, {"role": "assistant", "content": note}]
+
     def _hand_over(self, why: str) -> str:
         if not self.done:
             history = " | ".join(m["content"] for m in self.messages if m["role"] == "user" and m["content"] != OPENING)

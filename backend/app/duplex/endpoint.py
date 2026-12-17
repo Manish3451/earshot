@@ -26,7 +26,7 @@ SILERO_MODEL = Path(__file__).parent / "models" / "silero_vad.onnx"
 
 @dataclass
 class Event:
-    kind: str  # "speech_start" | "maybe_end" | "speech_end"
+    kind: str  # "speech_start" | "speech_confirmed" | "maybe_end" | "speech_end"
     audio: bytes = b""  # the utterance so far (int16 PCM), including a little before the start
     speech_ms: float = 0.0
     pause: int = 0  # a speech_end with the same pause number as a maybe_end ended at that same pause
@@ -42,6 +42,7 @@ class Endpointer:
     max_ms: int = 25_000  # the transcriber takes at most 30 s
     chunk: int = 320  # samples per judgement (20 ms)
     early_ms: int = 200  # this much quiet = "maybe done": the caller may start transcribing early (0 = off)
+    confirm_ms: int = 300  # this much speech = really talking, not a cough or a click: enough to interrupt the agent
 
     _pending: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int16))
     _pre: list[np.ndarray] = field(default_factory=list)
@@ -93,6 +94,8 @@ class Endpointer:
             self._quiet = 0
             if self._early_sent:  # they kept talking: that "maybe" was wrong
                 self._pause, self._early_sent = self._pause + 1, False
+            if self._voiced == round(self.confirm_ms / self.chunk_ms):
+                return Event("speech_confirmed", speech_ms=self._voiced * self.chunk_ms)
         else:
             self._quiet += 1
         too_long = len(self._utt) * self.chunk_ms >= self.max_ms

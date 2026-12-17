@@ -500,3 +500,19 @@ async def test_the_agent_cannot_answer_its_own_question_and_hang_up(dms):
     call.toolbox.stage = "UPDATE"
     t = await call.turn("theek hai", None)
     assert not call.done and t.say == "Driver ko koi instruction dena hai?" and brain.calls == 1
+
+
+def test_an_interrupted_turn_keeps_only_the_words_the_customer_heard():
+    from app.rescue.agent import RescueCall
+
+    call = RescueCall.__new__(RescueCall)
+    call.messages = [
+        {"role": "user", "content": "kal shaam"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
+        {"role": "tool", "tool_call_id": "1", "content": "{}"},
+        {"role": "assistant", "content": "Kal shaam 5 se 7 ka slot hai. Book kar doon?"},
+    ]
+    call.interrupted("Kal shaam 5 se 7")
+    assert call.messages[-1]["content"] == "Kal shaam 5 se 7 … [the customer interrupted you here]"
+    assert call.messages[1]["tool_calls"] and call.messages[2]["role"] == "tool"  # tool call + result kept as a pair
+    assert "Book kar doon" not in str(call.messages)

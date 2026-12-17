@@ -5,13 +5,13 @@ import { MicStreamer, Player } from "../lib/duplexAudio";
 
 // The live call: audio streams both ways over one WebSocket, the SERVER decides when you finished talking,
 // and the agent answers in a voice made on our speech service (Mac stand-in now, Maya 2 on RunPod later).
-// D1 = the pipe. Interrupting the agent (barge-in) is D4.
+// Talk over the agent and it stops (barge-in): the server sends "barge_in", we drop the queued audio.
 
 type Shipment = { awb: string; customer_name: string; failure_reason: string; cod_amount: number };
 type Timings = { endpoint_wait_ms: number; stt_ms?: number; agent_ms: number; first_sentence_ms?: number; first_audio_ms?: number };
 type Line =
   | { who: "customer"; text: string; modelMs?: number }
-  | { who: "agent"; text: string; tools: { name: string; ok: boolean }[]; timings?: Timings };
+  | { who: "agent"; text: string; tools: { name: string; ok: boolean }[]; timings?: Timings; heard?: string };
 type Dms = { shipment: { status: string; landmark: string | null; slot: { day: string; start_hr: number; end_hr: number } | null } };
 
 const STATE_LABEL: Record<string, string> = {
@@ -54,8 +54,23 @@ export default function Live() {
     else if (e.type === "user_speech_start") setYouTalking(true);
     else if (e.type === "user_speech_end") setYouTalking(false);
     else if (e.type === "transcript" && e.text) setLines((ls) => [...ls, { who: "customer", text: e.text, modelMs: e.model_ms }]);
-    else if (e.type === "agent")
-      setLines((ls) => [...ls, { who: "agent", text: e.turn.say, tools: e.turn.tools.map((t: { name: string; result: { ok: boolean } }) => ({ name: t.name, ok: t.result.ok })) }]);
+    else if (e.type === "barge_in") {
+      player.current?.stop(); // you talked over the agent: silence it now
+      if (e.shown) // its line is already on screen: mark how far you heard it
+        setLines((ls) => {
+          const i = ls.map((l) => l.who).lastIndexOf("agent");
+          return i < 0 ? ls : ls.map((l, j) => (j === i && l.who === "agent" ? { ...l, heard: e.heard } : l));
+        });
+    } else if (e.type === "agent")
+      setLines((ls) => [
+        ...ls,
+        {
+          who: "agent",
+          text: e.turn.say,
+          tools: e.turn.tools.map((t: { name: string; result: { ok: boolean } }) => ({ name: t.name, ok: t.result.ok })),
+          heard: e.interrupted ? e.heard : undefined,
+        },
+      ]);
     else if (e.type === "turn_timings")
       setLines((ls) => {
         const i = ls.map((l) => l.who).lastIndexOf("agent");
@@ -155,7 +170,15 @@ export default function Live() {
                 <span className="mb-1 block text-xs text-muted">
                   agent{l.tools.length ? ` · tools: ${l.tools.map((t) => `${t.ok ? "" : "✗"}${t.name}`).join(", ")}` : ""}
                 </span>
-                {l.text}
+                {l.heard === undefined ? (
+                  l.text
+                ) : (
+                  <>
+                    {l.heard}
+                    <span className="mx-1 rounded bg-accent px-1 text-xs text-paper">✂ you cut in</span>
+                    {l.text.startsWith(l.heard) && <span className="text-muted line-through">{l.text.slice(l.heard.length)}</span>}
+                  </>
+                )}
                 {l.timings?.first_audio_ms !== undefined && (
                   <span className="readout mt-2 block text-xs text-muted">
                     silence wait {l.timings.endpoint_wait_ms} ms + hearing {Math.round(l.timings.stt_ms ?? 0)} ms → first sentence ready {Math.round(l.timings.first_sentence_ms ?? l.timings.agent_ms)} ms (whole answer {Math.round(l.timings.agent_ms)}) → first sound at{" "}
