@@ -1,7 +1,7 @@
 // Everything a live call needs, as one React hook: the WebSocket, the mic, the player, and what the server says.
 // The page (views/Call.tsx) only draws it. Message types: backend/app/api/duplex_routes.py.
 import { useEffect, useRef, useState } from "react";
-import { MicStreamer, Player } from "./duplexAudio";
+import { Ambience, MicStreamer, Player } from "./duplexAudio";
 
 export type Timings = { endpoint_wait_ms: number; stt_ms?: number; agent_ms: number; first_sentence_ms?: number; first_audio_ms?: number; ack_audio_ms?: number };
 export type Line =
@@ -25,6 +25,8 @@ export function useLiveCall() {
   const ws = useRef<WebSocket | null>(null);
   const mic = useRef<MicStreamer | null>(null);
   const player = useRef<Player | null>(null);
+  const ambience = useRef(new Ambience());
+  const [office, setOffice] = useState(() => localStorage.getItem("office_sound") !== "off"); // on unless switched off
 
   useEffect(() => () => hangUp(), []);
 
@@ -123,6 +125,7 @@ export function useLiveCall() {
         sock.onerror = () => fail(new Error("could not connect to the server"));
       });
       ws.current = sock;
+      if (office) ambience.current.start();
       mic.current = new MicStreamer();
       await mic.current.start((pcm) => sock.readyState === WebSocket.OPEN && sock.send(pcm)); // nonstop
       sock.send(JSON.stringify({ type: "start", awb }));
@@ -137,11 +140,20 @@ export function useLiveCall() {
     mic.current?.stop();
     mic.current = null;
     player.current?.stop();
+    ambience.current.stop();
     ws.current?.close();
     ws.current = null;
     setYouTalking(false);
     setState((s) => (s === "idle" || s === "connecting" ? "idle" : "ended"));
   }
 
-  return { state, youTalking, lines, partial, shipment, dms, stage, tools, brain, error, call, hangUp };
+  function toggleOffice() {
+    const on = !office;
+    setOffice(on);
+    localStorage.setItem("office_sound", on ? "on" : "off");
+    if (!on) ambience.current.stop();
+    else if (ws.current) ambience.current.start();
+  }
+
+  return { state, youTalking, lines, partial, shipment, dms, stage, tools, brain, error, call, hangUp, office, toggleOffice };
 }

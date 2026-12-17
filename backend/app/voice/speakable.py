@@ -21,7 +21,12 @@ def _spell(m: re.Match[str]) -> str:
     return " ".join(m.group(1)) + " " + " ".join(m.group(2))
 
 
+# A model sometimes narrates the call ("The call has ended."): never say that to the customer.
+NARRATION = re.compile(r"\s*\(?\b(the )?call (has )?(now )?ended\b[.!]?\)?", re.I)
+
+
 def speakable(text: str) -> str:
+    text = NARRATION.sub("", text)
     text = MARKDOWN.sub("", text)
     text = EMOJI.sub("", text)
     text = DASH.sub(", ", text)

@@ -96,3 +96,70 @@ function toInt16(x: Float32Array): ArrayBuffer {
   for (let i = 0; i < x.length; i++) out[i] = Math.max(-1, Math.min(1, x[i])) * 0x7fff;
   return out.buffer;
 }
+
+/**
+ * Background sound of a busy office, made in the browser from noise (no recording, nothing to license):
+ *   pink noise ─► low-pass 1.2 kHz ─► quiet           = room tone
+ *   noise ─► band-pass 300–900 Hz ─► slowly swelling = far-away voices
+ * It only plays on the customer's side: the agent's ears (the mic stream) never get it mixed in.
+ */
+export class Ambience {
+  private ctx?: AudioContext;
+
+  start(level = 0.5): void {
+    if (this.ctx) return;
+    const ctx = (this.ctx = new AudioContext());
+    const seconds = 4;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0 = 0,
+      b1 = 0,
+      b2 = 0; // Paul Kellet's cheap pink-noise filter
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099046;
+      b1 = 0.963 * b1 + w * 0.2965164;
+      b2 = 0.57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2;
+    }
+    const out = ctx.createGain();
+    out.gain.value = level;
+    out.connect(ctx.destination);
+
+    const room = ctx.createBufferSource();
+    room.buffer = buf;
+    room.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1200;
+    const roomGain = ctx.createGain();
+    roomGain.gain.value = 0.05;
+    room.connect(lp).connect(roomGain).connect(out);
+
+    const voices = ctx.createBufferSource();
+    voices.buffer = buf;
+    voices.loop = true;
+    voices.playbackRate.value = 0.83; // a different stretch of the same noise
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 550;
+    bp.Q.value = 1.4;
+    const swell = ctx.createGain();
+    swell.gain.value = 0.035;
+    const lfo = ctx.createOscillator(); // the murmur rises and falls, like people talking
+    lfo.frequency.value = 0.23;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.025;
+    lfo.connect(depth).connect(swell.gain);
+    voices.connect(bp).connect(swell).connect(out);
+
+    room.start();
+    voices.start();
+    lfo.start();
+  }
+
+  stop(): void {
+    this.ctx?.close();
+    this.ctx = undefined;
+  }
+}

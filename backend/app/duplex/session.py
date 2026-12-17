@@ -40,10 +40,13 @@ AUDIO_CACHE: OrderedDict[tuple[str, str, str], list[bytes]] = OrderedDict()
 AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
 # Said the instant the customer stops (from the cache: ~3 ms), while hearing and thinking still run: the caller knows
 # they were heard. It hides the wait, it does not remove it. INSTANT_ACK=false turns it off.
-ACK = {"en": "Okay.", "hi": "जी।"}
+ACK = {"en": ["Okay.", "Right.", "Mm-hm."], "hi": ["अच्छा।", "हम्म।", "जी।"]}  # rotated: one "जी।" every turn grated
 # Live words: while the customer talks, the audio so far is transcribed again every LIVE_EVERY_S and shown in grey.
 # Only one at a time, and none during a pause, so the final transcript (which the answer waits for) gets the GPU.
-LIVE_EVERY_S, LIVE_MIN_S = 0.7, 0.6
+LIVE_EVERY_S, LIVE_MIN_S = 1.2, 0.6  # 0.7 s queued live requests ahead of the early transcript (pod, 2026-12-17)
+# The early transcript decides how long to wait (smart turn). If it is not back by this much silence, stop waiting:
+# measured 240 ms alone, 510-870 ms with 3 transcriptions at once, and some real turns waited the whole 1.2 s.
+JUDGE_LIMIT_MS = 700
 
 
 @dataclass
@@ -107,7 +110,9 @@ class DuplexSession:
         self.settling: asyncio.Task[None] | None = None  # after a barge-in: waits for the turn, then trims history
         self.carry: str | None = None  # half a sentence taken back: joined to the customer's next words
         self.language = call.shipment["language"]
-        self.ack = ACK["en" if self.language == "en" else "hi"] if instant_ack else None
+        self.acks = ACK["en" if self.language == "en" else "hi"] if instant_ack else []
+        self.ack: str | None = self.acks[0] if self.acks else None
+        self.acks_said = 0
 
     @property
     def responding(self) -> bool:
@@ -130,9 +135,9 @@ class DuplexSession:
             if ev.kind == "maybe_end":  # 200 ms quiet: start transcribing now, decide at 400 ms
                 if not self.responding and not self.call.done:
                     self._drop_early()
-                    self.early = (ev.pause, asyncio.create_task(self.speech.stt(ev.audio)))
+                    self.early = (ev.pause, asyncio.create_task(self._timed_stt(ev.audio)))
                     if self.smart_turn:  # don't end at 400 ms by the clock: the words decide (see _judge)
-                        self.endpointer.hold()
+                        self.endpointer.hold(JUDGE_LIMIT_MS)
                         self.judging = asyncio.create_task(self._judge(ev.pause, self.early[1]))
                 continue
             if ev.kind == "speech_confirmed":  # 300 ms of real speech
@@ -205,6 +210,12 @@ class DuplexSession:
             self.live_task.cancel()
             self.live_task = None
 
+    async def _timed_stt(self, audio: bytes) -> dict:
+        t = time.perf_counter()
+        out = dict(await self.speech.stt(audio))
+        out["took_ms"] = ms_since(t)  # in the call log: is the GPU keeping up?
+        return out
+
     def _drop_early(self) -> None:
         if self.early:
             self.early[1].cancel()  # they kept talking: that transcript is of half a sentence
@@ -234,6 +245,8 @@ class DuplexSession:
                 await self.set_state("hearing")
                 stt = await early_stt if early_stt else await self.speech.stt(audio)
                 timings["early_stt"] = early_stt is not None
+                if "took_ms" in stt:
+                    timings["early_stt_took_ms"] = stt["took_ms"]
                 text = (stt.get("text") or "").strip()
                 timings["stt_ms"] = ms_since(heard_at)
                 await self.send_json({"type": "transcript", "text": text, "model_ms": stt.get("ms")})
@@ -306,7 +319,8 @@ class DuplexSession:
             await self.set_state("listening")
 
     async def _say_ack(self, heard_at: float | None, timings: dict[str, Any]) -> None:
-        assert self.ack is not None
+        self.ack = self.acks[self.acks_said % len(self.acks)]  # अच्छा → हम्म → जी → अच्छा …
+        self.acks_said += 1
         await self.send_json({"type": "audio_start", "text": self.ack, "rate": 24_000, "ack": True})
         async for chunk in self._audio(self.ack):
             if heard_at is not None:

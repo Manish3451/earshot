@@ -146,9 +146,14 @@ export default function Call() {
               Speak any time to interrupt
             </span>
           </div>
-          <button type="button" onClick={() => setTimingsOn(!timingsOn)} aria-pressed={timingsOn} className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
-            {timingsOn ? "Hide timings" : "Show timings"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={c.toggleOffice} aria-pressed={c.office} title="A soft office background, only on your side" className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
+              {c.office ? "Office sound: on" : "Office sound: off"}
+            </button>
+            <button type="button" onClick={() => setTimingsOn(!timingsOn)} aria-pressed={timingsOn} className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
+              {timingsOn ? "Hide timings" : "Show timings"}
+            </button>
+          </div>
         </div>
         {c.error && <p className="text-sm text-error">{c.error}</p>}
         <p className="-mt-2 text-[13px] text-muted">

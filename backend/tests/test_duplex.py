@@ -136,8 +136,9 @@ def test_a_live_call_hears_thinks_and_speaks(client):
         "first_sentence_ms",
         "first_audio_ms",
         "ack_audio_ms",
+        "early_stt_took_ms",  # how long the early transcript itself took
     }
-    assert timings["ack_audio_ms"] < timings["first_audio_ms"]  # "जी।" first, the answer after
+    assert timings["ack_audio_ms"] < timings["first_audio_ms"]  # the quick "अच्छा।" first, the answer after
     dms = next(m for m in msgs if m["type"] == "dms")
     assert dms["shipment"]["status"] == "RESCHEDULED" and dms["shipment"]["slot"]["start_hr"] == 17
 
@@ -281,7 +282,7 @@ def test_the_voice_starts_on_the_first_sentence_while_the_ai_is_still_writing(cl
         assert len(fake.spoken) == 2 and fake.spoken[0].startswith("नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ")
         ws.send_bytes(utterance())
         msgs, audio = read_until(ws, "listening")
-    assert fake.spoken[2:] == ["जी।", "जी राहुल जी", "धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]  # ack first
+    assert fake.spoken[2:] == ["अच्छा।", "जी राहुल जी", "धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]  # ack first
     assert fake.spoken_at[3] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
     turn = next(m for m in msgs if m["type"] == "agent")["turn"]
     assert turn["say"].startswith("जी राहुल जी") and turn["first_text_ms"] == 1.0
@@ -395,3 +396,23 @@ def test_words_appear_while_the_customer_is_still_talking(client):
     partials = [m["text"] for m in msgs if m["type"] == "partial"]
     assert partials, "no live words while talking"
     assert msgs.index(next(m for m in msgs if m["type"] == "partial")) < len(msgs) - 1  # before the final one
+
+
+def test_the_quick_acknowledgement_changes_every_turn():
+    from app.duplex.session import ACK
+
+    assert len(set(ACK["hi"])) == 3 and ACK["hi"][0] != "जी।"  # one "जी।" every turn sounded robotic
+
+
+def test_a_stray_l_from_the_transcriber_is_a_full_stop():
+    from app.duplex.speech_client import tidy
+
+    assert tidy("हाँ हो रही है बोलिए l") == "हाँ हो रही है बोलिए।"  # real call log, 2026-12-17
+    assert tidy("नहीं l") == "नहीं।"
+    assert tidy("I think कल ठीक है") == "I think कल ठीक है"  # "I" is a word, not a full stop
+
+
+def test_the_agent_never_narrates_the_call():
+    from app.voice.speakable import speakable
+
+    assert speakable("धन्यवाद, राहुल जी। The call has ended.") == "धन्यवाद, राहुल जी।"

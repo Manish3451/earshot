@@ -11,3 +11,4 @@ backend/static/
 .DS_Store
 backend/eval/results_simulated.json
 *.tsbuildinfo
+voice_try/

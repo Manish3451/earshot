@@ -8,6 +8,7 @@ FakeSpeech     no service at all: always hears the same words, speaks silence. F
 from __future__ import annotations
 
 import io
+import re
 import wave
 from collections.abc import AsyncIterator
 from typing import Any
@@ -26,6 +27,15 @@ def to_wav(pcm: bytes, rate: int = 16_000) -> bytes:
     return buf.getvalue()
 
 
+# Maya Transcribe often writes the Hindi full stop "।" as a Latin "l" or "|": "हाँ हो रही है बोलिए l". The stray
+# letter hid the full stop from smart turn (turn.py), so finished sentences waited 0.4 s longer (pod call log).
+_DANDA = re.compile(r"\s+[l|](?=\s|$)")  # not "I": a real word in Hinglish
+
+
+def tidy(text: str) -> str:
+    return re.sub(r"\s+", " ", _DANDA.sub("।", text)).strip()
+
+
 class SpeechClient:
     def __init__(self, url: str, headers: dict[str, str] | None = None):
         self.url = url.rstrip("/")
@@ -37,7 +47,9 @@ class SpeechClient:
     async def stt_file(self, audio: bytes) -> dict[str, Any]:
         r = await self.http.post(f"{self.url}/stt", params={"style": "mixed"}, content=audio)
         r.raise_for_status()
-        return r.json()
+        out = r.json()
+        out["text"] = tidy(out.get("text") or "")
+        return out
 
     async def health(self) -> dict[str, Any]:
         r = await self.http.get(f"{self.url}/health", timeout=5.0)  # 5 s: the service may be far away (RunPod)
