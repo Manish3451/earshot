@@ -20,7 +20,7 @@ mic ══ WebSocket, nonstop ══► endpointer ─► Maya Transcribe (hear)
 
 ## Making it fast
 
-My first measured booking call took **2.1 s** from the moment the customer stopped talking to the agent's first sound. On a phone, that silence feels long. What helped, in order of effect:
+My first measured turns took **2.0–2.1 s** (median) from the moment the customer stopped talking to the agent's first sound. On a phone, that silence feels long. What I changed (measured together, not one by one):
 
 | change | what it does |
 |---|---|
