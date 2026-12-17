@@ -40,6 +40,9 @@ AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
 # Said the instant the customer stops (from the cache: ~3 ms), while hearing and thinking still run: the caller knows
 # they were heard. It hides the wait, it does not remove it. INSTANT_ACK=false turns it off.
 ACK = {"en": "Okay.", "hi": "जी।"}
+# Live words: while the customer talks, the audio so far is transcribed again every LIVE_EVERY_S and shown in grey.
+# Only one at a time, and none during a pause, so the final transcript (which the answer waits for) gets the GPU.
+LIVE_EVERY_S, LIVE_MIN_S = 0.7, 0.6
 
 
 @dataclass
@@ -83,6 +86,7 @@ class DuplexSession:
         endpointer: Endpointer | None = None,
         instant_ack: bool = False,
         barge_in: bool = False,
+        live_words: bool = False,
     ):
         self.call, self.speech = call, speech
         self.send_json, self.send_bytes = send_json, send_bytes
@@ -90,6 +94,9 @@ class DuplexSession:
         self.reply: asyncio.Task[None] | None = None  # the agent's current reply, if any
         self.early: tuple[int, asyncio.Task[dict]] | None = None  # (pause number, transcript started at 200 ms)
         self.barge_in = barge_in
+        self.live_words = live_words
+        self.live_task: asyncio.Task[None] | None = None
+        self.utterance = 0  # counts utterances, so a late live result never lands on the next one
         self.voice: _Voice | None = None  # the current reply's spoken audio
         self.thinking: asyncio.Task[Any] | None = None  # the current reply's model turn
         self.ack_task: asyncio.Task[None] | None = None
@@ -126,8 +133,13 @@ class DuplexSession:
                 continue
             if ev.kind == "speech_start":
                 await self.send_json({"type": "user_speech_start", "while_agent_busy": self.responding})
+                self.utterance += 1
+                if self.live_words and not self.call.done:
+                    self._stop_live()
+                    self.live_task = asyncio.create_task(self._live(self.utterance))
                 continue
             # speech_end
+            self._stop_live()
             if not ev.audio:
                 await self.send_json({"type": "user_speech_end", "ignored": "too short"})
                 continue
@@ -141,6 +153,27 @@ class DuplexSession:
                 early, self.early = self.early[1], None
             self._drop_early()
             self.reply = asyncio.create_task(self._respond(ev.audio, time.perf_counter(), early))
+
+    async def _live(self, utterance: int) -> None:
+        """Words on screen while the customer is still talking."""
+        while True:
+            await asyncio.sleep(LIVE_EVERY_S)
+            if self.responding or self.endpointer.quiet_ms > 0 or self.early:
+                continue  # agent talking (maybe echo), a pause (the final transcript is coming), or STT busy
+            audio = self.endpointer.so_far()
+            if len(audio) / 2 / 16_000 < LIVE_MIN_S:
+                continue
+            try:
+                text = ((await self.speech.stt(audio)).get("text") or "").strip()
+            except Exception:  # noqa: BLE001 - live words are a nicety; the real transcript still comes
+                continue
+            if text and utterance == self.utterance and self.endpointer.speaking:
+                await self.send_json({"type": "partial", "text": text})
+
+    def _stop_live(self) -> None:
+        if self.live_task is not None:
+            self.live_task.cancel()
+            self.live_task = None
 
     def _drop_early(self) -> None:
         if self.early:
@@ -324,5 +357,6 @@ class DuplexSession:
 
     async def close(self) -> None:
         self._drop_early()
+        self._stop_live()
         if self.responding and self.reply:
             self.reply.cancel()

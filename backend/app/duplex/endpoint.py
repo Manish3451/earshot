@@ -72,6 +72,14 @@ class Endpointer:
                 events.append(event)
         return events
 
+    def so_far(self) -> bytes:
+        """The utterance up to now (for live words on screen); empty when nobody is talking."""
+        return np.concatenate(self._utt).tobytes() if self._speaking and self._utt else b""
+
+    @property
+    def quiet_ms(self) -> float:
+        return self._quiet * self.chunk_ms
+
     def reset(self) -> None:
         self._utt, self._speaking, self._voiced, self._quiet, self._early_sent = [], False, 0, 0, False
 

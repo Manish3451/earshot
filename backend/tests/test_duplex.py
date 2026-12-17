@@ -368,3 +368,30 @@ def test_heard_counts_whole_sentences_then_a_share_of_the_cut_one():
     assert v.heard(100.0 + PLAYBACK_MARGIN_S + 0.5) == "जी"  # half of a 3-word sentence: 1 word
     assert v.heard(100.0 + PLAYBACK_MARGIN_S + 2.5) == "जी राहुल जी, आपका पार्सल"  # half of the second
     assert v.heard(100.0 + PLAYBACK_MARGIN_S + 9) == "जी राहुल जी, आपका पार्सल कल शाम आएगा।"
+
+
+# ---- live words ---------------------------------------------------------------------------------
+
+
+class CountingSpeech(FakeSpeech):
+    """Every transcription says how much audio it got, so live words visibly grow."""
+
+    async def stt(self, pcm16k: bytes) -> dict:
+        return {"text": f"{len(pcm16k) // 32_000 * 100} ms of words", "ms": 5.0}
+
+
+def test_words_appear_while_the_customer_is_still_talking(client):
+    import time
+
+    app.state.speech = CountingSpeech([])
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001"})
+        read_until(ws, "listening")
+        speech = quiet(200) + tone(2000) + quiet(900)
+        for i in range(0, len(speech), 1280):  # 40 ms frames, in real time, like a microphone
+            ws.send_bytes(speech[i : i + 1280])
+            time.sleep(0.04)
+        msgs = read_until_type(ws, "transcript")
+    partials = [m["text"] for m in msgs if m["type"] == "partial"]
+    assert partials, "no live words while talking"
+    assert msgs.index(next(m for m in msgs if m["type"] == "partial")) < len(msgs) - 1  # before the final one

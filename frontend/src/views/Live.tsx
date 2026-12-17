@@ -28,6 +28,7 @@ export default function Live() {
   const [awb, setAwb] = useState("AWB1001");
   const [state, setState] = useState("idle");
   const [youTalking, setYouTalking] = useState(false);
+  const [partial, setPartial] = useState(""); // your words so far, while you are still talking
   const [lines, setLines] = useState<Line[]>([]);
   const [dms, setDms] = useState<Dms | null>(null);
   const [brain, setBrain] = useState<string | null>(null);
@@ -52,8 +53,15 @@ export default function Live() {
     if (e.type === "state") setState(e.state);
     else if (e.type === "call") setBrain(`${e.simulated ? `${e.brain} (no AI)` : e.brain} · turn ends after ${e.silence_ms} ms of silence (${e.endpointer})`);
     else if (e.type === "user_speech_start") setYouTalking(true);
-    else if (e.type === "user_speech_end") setYouTalking(false);
-    else if (e.type === "transcript" && e.text) setLines((ls) => [...ls, { who: "customer", text: e.text, modelMs: e.model_ms }]);
+    else if (e.type === "user_speech_end") {
+      setYouTalking(false);
+      if (e.ignored) setPartial(""); // too short or not acted on: no final transcript will replace it
+    }
+    else if (e.type === "partial") setPartial(e.text);
+    else if (e.type === "transcript") {
+      setPartial("");
+      if (e.text) setLines((ls) => [...ls, { who: "customer", text: e.text, modelMs: e.model_ms }]);
+    }
     else if (e.type === "barge_in") {
       player.current?.stop(); // you talked over the agent: silence it now
       if (e.shown) // its line is already on screen: mark how far you heard it
@@ -84,6 +92,7 @@ export default function Live() {
     hangUp();
     setError(null);
     setLines([]);
+    setPartial("");
     setDms(null);
     try {
       player.current = new Player();
@@ -187,6 +196,12 @@ export default function Live() {
                 )}
               </li>
             ),
+          )}
+          {partial && (
+            <li className="ml-auto max-w-[85%] rounded-[10px] border border-dashed border-rule-2 px-3 py-2 text-sm text-muted" aria-live="polite">
+              <span className="mb-1 block text-xs">you (live, still listening…)</span>
+              {partial}
+            </li>
           )}
         </ol>
         {error && (
