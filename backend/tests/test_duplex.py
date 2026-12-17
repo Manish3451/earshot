@@ -302,12 +302,12 @@ def test_short_repeated_lines_are_spoken_from_the_cache(client):
     assert opening in first.spoken and opening not in second.spoken  # made once, replayed the second time
 
 
-def test_speech_is_confirmed_once_after_300_ms_and_a_cough_never_is():
+def test_speech_is_confirmed_once_after_500_ms_and_a_cough_never_is():
     ep = EnergyEndpointer()
     events = ep.feed(quiet(300) + tone(1000) + quiet(900))
     assert [e.kind for e in events].count("speech_confirmed") == 1
-    assert 280 <= next(e for e in events if e.kind == "speech_confirmed").speech_ms <= 320
-    assert "speech_confirmed" not in [e.kind for e in EnergyEndpointer().feed(quiet(300) + tone(150) + quiet(900))]
+    assert 480 <= next(e for e in events if e.kind == "speech_confirmed").speech_ms <= 520
+    assert "speech_confirmed" not in [e.kind for e in EnergyEndpointer().feed(quiet(300) + tone(400) + quiet(900))]
 
 
 # ---- barge-in -----------------------------------------------------------------------------------

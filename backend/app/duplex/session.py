@@ -24,7 +24,7 @@ from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
 from app.duplex.endpoint import Endpointer, Event, make_endpointer
-from app.duplex.turn import sounds_unfinished
+from app.duplex.turn import WAIT_MS, wait_for
 from app.ports import Speech
 from app.rescue.agent import RescueCall
 from app.voice.sentences import SentenceSplitter
@@ -105,6 +105,7 @@ class DuplexSession:
         self.thinking: asyncio.Task[Any] | None = None  # the current reply's model turn
         self.ack_task: asyncio.Task[None] | None = None
         self.settling: asyncio.Task[None] | None = None  # after a barge-in: waits for the turn, then trims history
+        self.carry: str | None = None  # half a sentence taken back: joined to the customer's next words
         self.language = call.shipment["language"]
         self.ack = ACK["en" if self.language == "en" else "hi"] if instant_ack else None
 
@@ -155,8 +156,10 @@ class DuplexSession:
             text = ""
         if self.endpointer.pause != pause or self.responding:
             return  # they spoke again (a new pause will be judged), or the turn already ended
-        if text and sounds_unfinished(text):
-            await self.send_json({"type": "turn_hold", "text": text})  # "…कल शाम को और": wait, up to 1.2 s
+        verdict = wait_for(text) if text else "finished"
+        if verdict != "finished":  # "…कल शाम को और" (1.2 s) or "hello आप कौन" (0.8 s): keep listening
+            self.endpointer.hold(WAIT_MS[verdict])
+            await self.send_json({"type": "turn_hold", "text": text, "verdict": verdict, "max_ms": WAIT_MS[verdict]})
             return
         # Sounds finished: back to the normal 400 ms rule. Never sooner: a real call showed "…बोल रहा हूँ" (a whole
         # sentence) followed by "कल शाम को भेज दीजिए" after a 0.3 s pause. Only an audio model may answer sooner.
@@ -234,6 +237,11 @@ class DuplexSession:
                 text = (stt.get("text") or "").strip()
                 timings["stt_ms"] = ms_since(heard_at)
                 await self.send_json({"type": "transcript", "text": text, "model_ms": stt.get("ms")})
+                if self.settling is not None:
+                    await self.settling
+                if self.carry and text:  # they were still talking: ONE turn, both halves
+                    text, self.carry = f"{self.carry} {text}", None
+                    await self.send_json({"type": "transcript_merged", "text": text})
                 if not text:
                     await self.set_state("listening")
                     return
@@ -364,21 +372,30 @@ class DuplexSession:
         """Barge-in: stop talking NOW, and remember only what the customer heard."""
         assert self.reply is not None
         heard = self.voice.heard(time.perf_counter()) if self.voice else ""
+        still_talking = heard == "" and self.thinking is not None  # not a word of the answer reached them yet
         self.reply.cancel()
         if self.ack_task is not None:
             self.ack_task.cancel()
         # The browser drops the audio it has queued. shown: the agent's line is already on screen (mark it, not add it)
-        await self.send_json({"type": "barge_in", "heard": heard, "shown": self.agent_shown})
+        await self.send_json(
+            {"type": "barge_in", "heard": heard, "shown": self.agent_shown, "continued": still_talking}
+        )
         await self.set_state("listening")
-        self.settling = asyncio.create_task(self._settle(self.thinking, heard, self.agent_shown))
+        self.settling = asyncio.create_task(self._settle(self.thinking, heard, self.agent_shown, still_talking))
 
-    async def _settle(self, thinking: asyncio.Task[Any] | None, heard: str, shown: bool) -> None:
+    async def _settle(
+        self, thinking: asyncio.Task[Any] | None, heard: str, shown: bool, continued: bool = False
+    ) -> None:
         try:
             if thinking is None:
                 return  # cut off while still hearing: the model never saw this turn, there is nothing to trim
             try:
                 turn = await thinking
             except Exception:  # noqa: BLE001 - the old reply's error; the call goes on
+                return
+            if continued and (half := self.call.take_back()) is not None:
+                self.carry = half  # the next transcript is joined to it: "hello आप कौन" + "कहाँ से बोल रहे हैं"
+                await self.send_json({"type": "turn_taken_back", "text": half})
                 return
             self.call.interrupted(heard)
             if not shown:

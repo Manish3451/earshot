@@ -316,6 +316,20 @@ class RescueCall:
             first_text_ms=first_text_ms,
         )
 
+    def take_back(self) -> str | None:
+        """The customer kept talking before hearing a word of the answer: forget this turn (the customer's half
+        sentence and the unheard answer), and return that half so it can be joined to what they say next.
+        Refused (None) if the turn already DID something (a tool ran): then history must keep it."""
+        turn = len(self.messages)
+        while turn > 0 and self.messages[turn - 1]["role"] != "user":
+            turn -= 1
+        if turn == 0 or any(m["role"] == "tool" for m in self.messages[turn:]):
+            return None
+        said = self.messages[turn - 1]["content"]
+        del self.messages[turn - 1 :]
+        self.turns -= 1
+        return said
+
     def interrupted(self, heard: str) -> None:
         """Barge-in: the customer cut the agent off. Its history must hold only what the customer really heard,
         or the model will believe it said things (a slot, a question) that never reached the customer's ear."""

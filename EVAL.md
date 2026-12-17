@@ -217,3 +217,18 @@ The answer was not slowed: STT finished 31 ms after the silence window (7j: 0.1�
 |---|---|
 | first try (could also END early when the words looked finished) | **split into 2 turns** at "…बोल रहा हूँ" |
 | fixed (may only WAIT longer, never answer before 400 ms) | **1 turn**, whole sentence; waited 416 ms, answer 0.45 s later |
+
+### 7n. Listening fixes from real calls (2026-12-17)
+
+**What a real test session's call log showed** (pod, `/api/calls`): the customer paused mid-thought for more than 0.4 s, the agent started answering, and the customer's next words cut it off at once (barge-in with nothing yet heard). The two halves were then answered as two separate turns. The log also had echo or background speech transcribed as the customer, and the brand "अर्थशॉट" misheard as "अर्थशाला".
+
+**Fixes, checked by tests only (no live measurement yet):**
+
+| fix | test |
+|---|---|
+| graded patience: finished 0.4 s, unsure 0.8 s, unfinished 1.2 s | 8 sentence verdicts (`test_how_long_to_wait`) |
+| keeps talking before any word of the answer is heard → the answer is dropped and both halves become ONE turn | WebSocket test: "hello आप कौन" + "कहाँ से बोल रहे हैं" → one merged transcript |
+| never takes back a turn that already ran a tool (rescheduling, etc.) | `test_take_back_refuses_a_turn_that_already_did_something` |
+| barge-in needs 0.5 s of speech (was 0.3 s): fewer cut-offs from short noises | endpointer test: 0.4 s burst does not confirm |
+
+Tests: 161 backend. Echo is not fixed in code: use headphones.

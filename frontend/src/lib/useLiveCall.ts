@@ -61,6 +61,20 @@ export function useLiveCall() {
         setPartial("");
         if (e.text) setLines((ls) => [...ls, { who: "customer", text: e.text }]);
         break;
+      case "turn_taken_back": // you were still talking: drop the unheard answer and your first half (it rejoins below)
+        setLines((ls) => {
+          const a = ls.map((l) => l.who).lastIndexOf("agent");
+          const without = a < 0 ? ls : ls.filter((_, i) => i !== a);
+          const c = without.map((l) => (l.who === "customer" ? l.text : null)).lastIndexOf(e.text);
+          return c < 0 ? without : without.filter((_, i) => i !== c);
+        });
+        break;
+      case "transcript_merged": // both halves, as one turn
+        setLines((ls) => {
+          const c = ls.map((l) => l.who).lastIndexOf("customer");
+          return c < 0 ? ls : ls.map((l, i) => (i === c ? { who: "customer", text: e.text } : l));
+        });
+        break;
       case "barge_in":
         player.current?.stop(); // you talked over the agent: silence it now
         if (e.shown) setLines((ls) => lastAgent(ls, { heard: e.heard }));

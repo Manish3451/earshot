@@ -380,3 +380,26 @@ launcher ─code─► RunPod: resume ─► boot.sh ─► Maya 2 ─► speech
 3. *Test sets decide what you learn*: synthetic, multi-sentence clips made the audio model look broken; that says more about the clips than the model.
 - Read: Daily blog, "Announcing Smart Turn v3, with CPU inference in just 12ms"; LiveKit docs, "Turn detection" (their transformer turn detector).
 - Check yourself: why does "कल" alone NOT hold the turn? What would go wrong if `release()` ended the turn at 260 ms?
+
+## Milestone: listening fixes from real calls
+
+**What changed, and where**
+- `backend/app/duplex/turn.py`: `wait_for(text)` → "finished" (0.4 s), "unsure" (0.8 s), "unfinished" (1.2 s).
+- `backend/app/duplex/endpoint.py`: `hold(max_ms)`; barge-in confirm is now 500 ms.
+- `backend/app/duplex/session.py`: `_interrupt()` notices "they kept talking and heard nothing yet"; `_settle()` takes the turn back; `_respond()` joins the halves (`self.carry`).
+- `backend/app/rescue/agent.py`: `RescueCall.take_back()` (refuses if a tool already ran).
+- `frontend/src/lib/useLiveCall.ts`: `turn_taken_back`, `transcript_merged` tidy up the screen.
+
+```
+"hello आप कौन" ‖ 0.9 s ‖ agent starts thinking ‖ "कहाँ से बोल रहे हैं"
+                                      │
+                     nothing heard yet? ─ yes ─► drop the answer, ONE turn:
+                                                 "hello आप कौन कहाँ से बोल रहे हैं"
+```
+
+**Learn this**
+1. *Read the logs before tuning*: the call log showed the real problem (halves answered separately), not the guess (a slow detector).
+2. *Undo is cheaper than prediction*: no rule can know someone will keep talking; taking back an unheard answer fixes it after the fact.
+3. *Only undo what is safe to undo*: a reply that already changed the world (a tool call) is kept.
+- Read: the Pipecat docs on "interruptions" and the LiveKit Agents docs on "turn detection and interruptions".
+- Check yourself: why must nothing of the answer be heard before we take it back? Why does a test that sends 2.4 s of audio in one message fail (hint: `MAX_FRAME_BYTES`)?

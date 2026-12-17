@@ -1,11 +1,12 @@
-"""Smart turn (text version): does the customer's sentence so far sound UNFINISHED?
+"""Smart turn (text version): how long to wait in this pause, judged from the customer's words so far.
 
-    "कल शाम को और"      → unfinished ("और" = and: more is coming)  → wait up to 1.2 s
-    "मैं सोच रहा था कि"   → unfinished ("कि" = that)                  → wait
-    "हाँ, कर दीजिए"       → finished                                  → answer now
-    "कल"                → finished: a one-word answer to "कब भेजें?" is complete, so time words never hold
+    "कल शाम को और"       ends on a joining word  → 1.2 s   (more is surely coming)
+    "hello आप कौन"        ends mid-sentence       → 0.8 s   (found in real calls: people pause after any word)
+    "हाँ, कर दीजिए"        sounds finished         → 0.4 s   (a verb ending, हाँ/नहीं/जी, or a 1-2 word answer)
+    "कल"                 a short answer          → 0.4 s   (a one-word reply to "कब भेजें?" is complete)
 
-A Hindi sentence rarely ends on a joining word, a postposition or a filler: those are the only words that hold.
+A Hindi sentence rarely ends on a joining word, a postposition or a filler (those wait longest), and usually ends
+on a verb ("है", "दीजिए") or a yes/no word (those answer at once). Anything else is "unsure".
 The words come from the early transcript (started at 200 ms of silence), so this costs no extra model call.
 An audio model (Pipecat Smart Turn, speech/speech/turn.py) can join later, once it is checked on real recordings.
 """
@@ -21,6 +22,27 @@ ENGLISH = "and or but because so that the to of with if when like um uh umm hmm"
 ROMAN = "aur ya ki to toh lekin par magar kyunki kyonki jaise matlab yaani phir agar jab ke ka ko mein se tak".split()
 HOLD = set(JOINERS + POSTPOSITIONS + FILLERS + ENGLISH + ROMAN)
 WORD = re.compile(r"[\wऀ-ॿ]+")
+
+
+# Words a Hindi (or Hinglish) sentence usually ENDS on: verb endings, yes/no, politeness, "okay".
+FINAL = set(
+    "है हैं हूँ हूं हो था थी थे गा गी गे दीजिए दीजिये दो दें करो कीजिए करिए करें चाहिए सकते सकती जाइए रहिए "
+    "जी हाँ हां हम्म नहीं ना ठीक बस अच्छा धन्यवाद शुक्रिया बिल्कुल ओके "
+    "hai hain hoon ho tha thi the ga gi ge dijiye do karo chahiye ji haan han nahi na theek thik bas accha "
+    "ok okay yes no yeah thanks sure right".split()
+)
+WAIT_MS = {"unfinished": 1200, "unsure": 800, "finished": 0}  # 0 = the usual silence (400 ms)
+
+
+def wait_for(text: str) -> str:
+    """unfinished | unsure | finished: how sure we are that the customer has said all they want to."""
+    if sounds_unfinished(text):
+        return "unfinished"
+    text = text.strip()
+    words = WORD.findall(text.lower())
+    if not words or text[-1:] in "।.?!" or len(words) <= 2 or words[-1] in FINAL:
+        return "finished"
+    return "unsure"
 
 
 def sounds_unfinished(text: str) -> bool:

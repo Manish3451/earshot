@@ -43,7 +43,7 @@ class Endpointer:
     max_ms: int = 25_000  # the transcriber takes at most 30 s
     chunk: int = 320  # samples per judgement (20 ms)
     early_ms: int = 200  # this much quiet = "maybe done": the caller may start transcribing early (0 = off)
-    confirm_ms: int = 300  # this much speech = really talking, not a cough or a click: enough to interrupt the agent
+    confirm_ms: int = 500  # this much speech = really talking (not a cough, an echo of the agent, a voice nearby)
     max_silence_ms: int = 1200  # a HELD pause ("कल शाम को और…") ends after this much silence at the latest
 
     _pending: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int16))
@@ -55,6 +55,7 @@ class Endpointer:
     _pause: int = 0  # counts pauses; never reset, so an old maybe_end can never match a later speech_end
     _early_sent: bool = False
     _hold: bool = False  # the caller asked to wait longer in this pause (smart turn: "not finished yet")
+    _hold_ms: int = 0  # how long, at most, while held
 
     @property
     def speaking(self) -> bool:
@@ -87,10 +88,10 @@ class Endpointer:
         self._utt, self._speaking, self._voiced, self._quiet, self._early_sent = [], False, 0, 0, False
         self._hold = False
 
-    def hold(self) -> None:
-        """Do not end this pause at silence_ms: wait for end_now(), more speech, or max_silence_ms."""
+    def hold(self, max_ms: int | None = None) -> None:
+        """Do not end this pause at silence_ms: wait for release()/end_now(), more speech, or max_ms of silence."""
         if self._speaking:
-            self._hold = True
+            self._hold, self._hold_ms = True, max_ms or self.max_silence_ms
 
     def release(self) -> Event | None:
         """Undo hold(): the pause ends at silence_ms as usual, or now if that much silence has already passed."""
@@ -135,7 +136,7 @@ class Endpointer:
             self._quiet += 1
         too_long = len(self._utt) * self.chunk_ms >= self.max_ms
         speech_ms = self._voiced * self.chunk_ms
-        limit = self.max_silence_ms if self._hold else self.silence_ms
+        limit = self._hold_ms if self._hold else self.silence_ms
         if self._quiet * self.chunk_ms < limit and not too_long:
             early = 0 < self.early_ms < self.silence_ms and self._quiet == round(self.early_ms / self.chunk_ms)
             if early and speech_ms >= self.min_speech_ms:
