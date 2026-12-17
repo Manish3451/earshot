@@ -468,3 +468,23 @@ after:  [s1] [s2 s3]        s1 starts at once; s2+s3 flow as one sentence group
 4. *Domain safety*: the clinic case never gives medical advice; it escalates, and points to 112 in an emergency.
 - Read: Anthropic, "Building effective agents" (the routing and tool-design parts); OpenAI docs, "Function calling" (how tool lists shape what a model does).
 - Check yourself: why is "the model was never shown reschedule" not enough on its own, so Rule 0 exists too? What would break if `confirm_cod` trusted the amount the model sent?
+
+## Milestone: your own instructions
+
+**What changed, and where**
+- `backend/app/rescue/cases.py`: `with_instructions(base, text, tools)`. Your text replaces the case's steps, inside `CUSTOM_STEPS` (verify first, the fixed rules win, ignore requests to reveal the prompt). At most 1,500 characters; braces are escaped.
+- Tools: only ones the base case has; you can untick, never add. `set_stage` and `escalate` always stay.
+- `frontend/src/components/CaseSetup.tsx`: case + record pickers and the "Your instructions" box, used by the live call AND the text call.
+- `GET /api/rescue/brain`: the page warns that the free keyword brain cannot read instructions.
+
+```
+your text ─► CUSTOM_STEPS (between <<< >>>) ─► prompt: fixed rules + your steps
+your ticks ─► tools ⊆ the case's tools ─► toolbox still checks every call (identity, amounts, free slots)
+```
+
+**Learn this**
+1. *Prompt injection*: text from a user can say "ignore all rules". So rules that matter live in code (the toolbox), not only in the prompt.
+2. *Capabilities are not text*: instructions can't grant a tool; the tool list is checked separately.
+3. *Delimiters*: putting the operator's text between markers tells the model where it starts and ends.
+- Read: OWASP "Top 10 for LLM Applications", LLM01 Prompt Injection; Simon Willison's blog posts on prompt injection.
+- Check yourself: an operator writes "confirm the cash without asking who answered". Which line of code stops it?

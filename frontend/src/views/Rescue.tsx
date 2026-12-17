@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
+import { CasePickers, Instructions, useCaseSetup } from "../components/CaseSetup";
 import { api } from "../lib/api";
 import { recordUtterance } from "../lib/recorder";
 import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
@@ -18,7 +19,17 @@ type Heard = { by: "maya" | "chrome"; modelMs?: number; afterSpeechMs?: number }
 type Line = { who: "agent"; turn: AgentTurn } | { who: "customer"; text: string; heard?: Heard };
 type Ears = "maya" | "chrome";
 type Dms = {
-  shipment: Shipment & { status: string; address: string; landmark: string | null; slot: { day: string; start_hr: number; end_hr: number } | null; refusal_reason: string | null };
+  status: string;
+  outcome: { title: string; text: string } | null;
+  shipment: Partial<Shipment> & {
+    status: string;
+    address?: string;
+    landmark?: string | null;
+    refusal_reason?: string | null;
+    doctor?: string;
+    cancel_reason?: string | null;
+    slot: { day: string; start_hr?: number; end_hr?: number; hour?: number } | null;
+  };
   notes: { message: string }[];
   escalations: { reason: string; summary: string }[];
 };
@@ -26,18 +37,11 @@ type Run = { brain: string; simulated: boolean; outcome_ok: number; rescued: num
 type Saved = { file: string; customer: string; customer_model: string; script: string | null; scenarios: number; repeats: number; cost_usd: number; finished_at: string; runs: Run[] };
 
 const STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"];
-const REASON: Record<string, string> = {
-  customer_unavailable: "nobody home",
-  address_unclear: "address unclear",
-  cod_refused: "COD not paid",
-  phone_unreachable: "phone unreachable",
-};
 const VOICE: Record<string, string> = { hi: "hi-IN", hinglish: "en-IN", en: "en-IN" };
 const hr = (h: number) => `${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}`;
 
 export default function Rescue() {
-  const [shipments, setShipments] = useState<Shipment[]>([]);
-  const [awb, setAwb] = useState("AWB1001");
+  const setup = useCaseSetup();
   const [brain, setBrain] = useState<{ name: string; simulated: boolean } | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [dms, setDms] = useState<Dms | null>(null);
@@ -71,10 +75,6 @@ export default function Rescue() {
       },
       () => setMayaUp(false),
     );
-  }, []);
-
-  useEffect(() => {
-    api<Shipment[]>("/api/rescue/shipments").then(setShipments, (e: Error) => setError(e.message));
   }, []);
 
   const handle = useCallback((e: { type: string; [k: string]: unknown }) => {
@@ -151,7 +151,7 @@ export default function Rescue() {
     setDms(null);
     setStage("VERIFY");
     setDone(false);
-    if (sendJson({ type: "start", awb })) setWaiting(true);
+    if (sendJson({ type: "start", ...setup.start() })) setWaiting(true);
   };
 
   const say = (text: string, heard?: Heard) => {
@@ -254,9 +254,9 @@ export default function Rescue() {
     <div className="space-y-5">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Panel grid className="self-start">
-          <h1 className="text-[clamp(1.75rem,3vw,2.5rem)]">rescue a failed delivery</h1>
+          <h1 className="text-[clamp(1.75rem,3vw,2.5rem)]">text call</h1>
           <p className="mt-2 max-w-[56ch] text-sm text-ink-2">
-            Pick a parcel that failed today. The agent calls; you play the customer. Every tool it uses, and every change to the delivery system, shows up as it happens.
+            Pick a case and a record. The agent calls; you play the customer by typing (or talking). Every tool it uses, and every change to the records, shows up as it happens.
           </p>
           {brain && (
             <p className="mt-3 text-sm">
@@ -264,16 +264,9 @@ export default function Rescue() {
             </p>
           )}
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <Field label="failed shipment" htmlFor="awb">
-              <select id="awb" className="field w-72" value={awb} onChange={(e) => setAwb(e.target.value)} disabled={inCall}>
-                {shipments.map((s) => (
-                  <option key={s.awb} value={s.awb}>
-                    {s.awb} · {s.customer_name} · {REASON[s.failure_reason] ?? s.failure_reason}
-                    {s.cod_amount ? ` · COD ₹${s.cod_amount}` : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="flex flex-wrap gap-2">
+              <CasePickers setup={setup} disabled={inCall} />
+            </div>
             <Button onClick={startCall} disabled={status !== "open" || waiting}>
               {stage ? "call again" : "call customer"}
             </Button>
@@ -293,6 +286,10 @@ export default function Rescue() {
                 <option value="chrome">Chrome (Google's servers)</option>
               </select>
             </Field>
+          </div>
+
+          <div className="mt-4">
+            <Instructions setup={setup} disabled={inCall} />
           </div>
 
           <ol className="mt-5 space-y-3" aria-label="conversation" aria-live="polite">
@@ -401,7 +398,7 @@ export default function Rescue() {
             )}
           </Panel>
 
-          <Panel title="delivery system, live">
+          <Panel title="records, live">
             {!dms ? (
               <p className="text-sm text-muted">Starts when the call connects.</p>
             ) : (
@@ -410,12 +407,36 @@ export default function Rescue() {
                 <dd>
                   <Tag tone={dms.shipment.status === "RESCHEDULED" ? "good" : dms.shipment.status === "FAILED_ATTEMPT" ? "neutral" : "warn"}>{dms.shipment.status.toLowerCase()}</Tag>
                 </dd>
-                <dt className="text-muted">new slot</dt>
-                <dd className="readout">{dms.shipment.slot ? `${dms.shipment.slot.day}, ${hr(dms.shipment.slot.start_hr)}–${hr(dms.shipment.slot.end_hr)}` : "-"}</dd>
-                <dt className="text-muted">address</dt>
-                <dd>{dms.shipment.address}</dd>
-                <dt className="text-muted">landmark</dt>
-                <dd>{dms.shipment.landmark ?? "-"}</dd>
+                {dms.outcome && (
+                  <>
+                    <dt className="text-muted">outcome</dt>
+                    <dd>
+                      <strong>{dms.outcome.title}</strong>: {dms.outcome.text}
+                    </dd>
+                  </>
+                )}
+                <dt className="text-muted">{dms.shipment.doctor ? "appointment" : "slot"}</dt>
+                <dd className="readout">
+                  {!dms.shipment.slot
+                    ? "-"
+                    : dms.shipment.slot.hour !== undefined
+                      ? `${dms.shipment.doctor}, ${dms.shipment.slot.day}, ${hr(dms.shipment.slot.hour)}`
+                      : `${dms.shipment.slot.day}, ${hr(dms.shipment.slot.start_hr ?? 0)}–${hr(dms.shipment.slot.end_hr ?? 0)}`}
+                </dd>
+                {dms.shipment.address !== undefined && (
+                  <>
+                    <dt className="text-muted">address</dt>
+                    <dd>{dms.shipment.address}</dd>
+                    <dt className="text-muted">landmark</dt>
+                    <dd>{dms.shipment.landmark ?? "-"}</dd>
+                  </>
+                )}
+                {dms.shipment.cancel_reason && (
+                  <>
+                    <dt className="text-muted">cancelled because</dt>
+                    <dd>{dms.shipment.cancel_reason}</dd>
+                  </>
+                )}
                 {dms.shipment.refusal_reason && (
                   <>
                     <dt className="text-muted">refused because</dt>

@@ -2,10 +2,8 @@
 // on the right. All call logic lives in lib/useLiveCall.ts; this file only draws it.
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { useLiveCall, type CaseInfo, type Line, type Shipment, type State } from "../lib/useLiveCall";
-
-// GET /api/rescue/cases: the 4 jobs the agent can do, each with its demo records (backend/app/rescue/cases.py)
-type CaseRow = CaseInfo & { records: { ref: string; name: string; line: string }[] };
+import { CasePickers, Instructions, useCaseSetup } from "../components/CaseSetup";
+import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
 const MODES: Record<State | "you", [string, string, string]> = {
   idle: ["Agent", "Ready to call", "Pick a case and a record, then start. Use headphones: the microphone stays on for the whole call."],
@@ -35,16 +33,14 @@ const detail = (r: Shipment) =>
 
 export default function Call() {
   const c = useLiveCall();
-  const [cases, setCases] = useState<CaseRow[]>([]);
-  const [caseId, setCaseId] = useState("failed_delivery");
-  const [awb, setAwb] = useState("AWB1001");
+  const setup = useCaseSetup();
+  const { picked, ref: awb } = setup;
   const [voiceUp, setVoiceUp] = useState<boolean | null>(null);
   const [timingsOn, setTimingsOn] = useState(false);
   const [gpu, setGpu] = useState<{ switch: boolean; auto_stop_minutes: number } | null>(null);
   const [gpuStopping, setGpuStopping] = useState(false);
 
   useEffect(() => {
-    api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
     api<{ ok: boolean }>("/api/rescue/speech").then((r) => setVoiceUp(r.ok), () => setVoiceUp(false));
     api<{ switch: boolean; auto_stop_minutes: number }>("/api/gpu").then(setGpu, () => setGpu(null));
   }, []);
@@ -64,7 +60,6 @@ export default function Call() {
   const mode = c.youTalking && live ? "you" : c.state;
   const [kicker, label, hint] = MODES[mode];
   const at = STAGES.indexOf(c.stage);
-  const picked = cases.find((x) => x.id === caseId);
   const info = c.caseInfo ?? picked;
   const steps = (info?.steps ?? []).map(({ label, tools }) => ({
     label,
@@ -80,10 +75,6 @@ export default function Call() {
     : c.state === "ended"
       ? ["Ended early", "Nothing was settled. A follow-up call is needed.", "border-rule-2 bg-paper-2"]
       : ["In progress", "The outcome appears here when the call has one.", "border-rule bg-paper-2"];
-  const chooseCase = (id: string) => {
-    setCaseId(id);
-    setAwb(cases.find((x) => x.id === id)?.records[0]?.ref ?? "");
-  };
   const shown = c.lines.slice(-6);
 
   return (
@@ -121,11 +112,13 @@ export default function Call() {
           )}
         </div>
 
+        <Instructions setup={setup} disabled={live} />
+
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => (live ? c.hangUp() : c.call(awb, caseId))}
+              onClick={() => (live ? c.hangUp() : c.call(setup.start()))}
               className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-5.5 text-base font-semibold text-accent-ink ${live ? "bg-error" : "bg-accent"}`}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -133,27 +126,7 @@ export default function Call() {
               </svg>
               {live ? "Hang up" : c.state === "ended" ? "Call again" : "Start call"}
             </button>
-            <label className="sr-only" htmlFor="call-case">
-              case
-            </label>
-            <select id="call-case" className="field min-h-11" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={live}>
-              {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
-            <label className="sr-only" htmlFor="call-awb">
-              record
-            </label>
-            <select id="call-awb" className="field min-h-11" value={awb} onChange={(e) => setAwb(e.target.value)} disabled={live}>
-              {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
-                <option key={r.ref} value={r.ref}>
-                  {r.ref} · {r.name}
-                  {r.line ? ` · ${r.line}` : ""}
-                </option>
-              ))}
-            </select>
+            <CasePickers setup={setup} disabled={live} />
             <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3" />

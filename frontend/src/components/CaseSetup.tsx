@@ -1,0 +1,136 @@
+// What to call about, shared by the live call and the text call:
+//   case (4 jobs) ─► record (that case's demo customers) ─► optional: your own instructions + which tools
+// The backend wraps your instructions in its fixed rules (backend/app/rescue/cases.py, with_instructions):
+// text can change WHAT the agent tries, never what it is allowed to do.
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import type { CaseInfo } from "../lib/useLiveCall";
+
+export type CaseRow = CaseInfo & { tools: string[]; records: { ref: string; name: string; line: string }[] };
+export type StartMsg = { awb: string; case: string; instructions?: string; tools?: string[] };
+
+const MAX = 1500; // backend MAX_PROMPT
+const EXAMPLE: Record<string, string> = {
+  failed_delivery: "Apologise for the missed delivery first. If they pick tomorrow, promise nothing about the exact hour.",
+  cod_confirm: "If they hesitate about cash, suggest the payment link and say it is safe. Keep it under 4 replies.",
+  address_fix: "Ask for the floor and the colour of the gate too, and put both in the landmark.",
+  clinic_reminder: "Remind them to bring their old prescription and to come 10 minutes early.",
+};
+const TOOL_LABEL: Record<string, string> = {
+  get_slots: "look up slots",
+  reschedule: "rebook",
+  update_address: "fix address",
+  mark_refused: "record refusal",
+  notify_driver: "note to driver",
+  confirm_cod: "confirm cash",
+  send_payment_link: "payment link",
+  get_doctor_slots: "look up doctor hours",
+  confirm_appointment: "confirm",
+  move_appointment: "move",
+  cancel_appointment: "cancel",
+};
+
+export function useCaseSetup() {
+  const [cases, setCases] = useState<CaseRow[]>([]);
+  const [caseId, setCaseId] = useState("failed_delivery");
+  const [ref, setRef] = useState("AWB1001");
+  const [instructions, setInstructions] = useState("");
+  const [off, setOff] = useState<string[]>([]); // tools you unticked
+  const [keywordBrain, setKeywordBrain] = useState(false);
+
+  useEffect(() => {
+    api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
+    api<{ simulated: boolean }>("/api/rescue/brain").then((b) => setKeywordBrain(b.simulated), () => setKeywordBrain(false));
+  }, []);
+
+  const picked = cases.find((x) => x.id === caseId);
+  const chooseCase = (id: string) => {
+    setCaseId(id);
+    setRef(cases.find((x) => x.id === id)?.records[0]?.ref ?? "");
+    setOff([]);
+  };
+  const toggleTool = (t: string) => setOff((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
+  const start = (): StartMsg => {
+    const text = instructions.trim();
+    if (!text) return { awb: ref, case: caseId };
+    return { awb: ref, case: caseId, instructions: text, tools: (picked?.tools ?? []).filter((t) => !off.includes(t)) };
+  };
+  return { cases, picked, caseId, ref, setRef, chooseCase, instructions, setInstructions, off, toggleTool, start, keywordBrain };
+}
+
+type Setup = ReturnType<typeof useCaseSetup>;
+
+export function CasePickers({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+  const { cases, picked, caseId, ref, setRef, chooseCase } = setup;
+  return (
+    <>
+      <label className="sr-only" htmlFor="call-case">
+        case
+      </label>
+      <select id="call-case" className="field min-h-11" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={disabled}>
+        {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.title}
+          </option>
+        ))}
+      </select>
+      <label className="sr-only" htmlFor="call-awb">
+        record
+      </label>
+      <select id="call-awb" className="field min-h-11" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
+        {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
+          <option key={r.ref} value={r.ref}>
+            {r.ref} · {r.name}
+            {r.line ? ` · ${r.line}` : ""}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+export function Instructions({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+  const { picked, caseId, instructions, setInstructions, off, toggleTool, keywordBrain } = setup;
+  const on = instructions.trim().length > 0;
+  return (
+    <details className="rounded-[12px] border border-rule bg-paper p-4" open={on || undefined}>
+      <summary className="cursor-pointer text-sm font-medium text-ink">
+        Your instructions <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>
+      </summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <label className="sr-only" htmlFor="case-instructions">
+          your instructions for this call
+        </label>
+        <textarea
+          id="case-instructions"
+          className="field min-h-28 w-full resize-y p-3 text-[15px] leading-normal"
+          maxLength={MAX}
+          value={instructions}
+          disabled={disabled}
+          placeholder={`For example: ${EXAMPLE[caseId] ?? EXAMPLE.failed_delivery}`}
+          onChange={(e) => setInstructions(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>Always on top: check who answered, never promise before a tool says yes, never invent, hand over when unsure.</span>
+          <span className="font-mono">
+            {instructions.length}/{MAX}
+          </span>
+        </div>
+        {on && (
+          <fieldset className="flex flex-wrap gap-x-4 gap-y-2" disabled={disabled}>
+            <legend className="mb-1.5 text-xs text-muted">The agent may use (untick to take a tool away; it can always end the call or hand over):</legend>
+            {(picked?.tools ?? []).map((t) => (
+              <label key={t} className="flex min-h-9 items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={!off.includes(t)} onChange={() => toggleTool(t)} />
+                {TOOL_LABEL[t] ?? t}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {on && keywordBrain && (
+          <p className="text-sm text-accent">This server runs the free keyword brain. It cannot read instructions: it follows the case's own script. Instructions need the AI brain.</p>
+        )}
+      </div>
+    </details>
+  );
+}

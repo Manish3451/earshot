@@ -27,7 +27,7 @@ from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
 from app.dms.tools import DMS
 from app.rescue.agent import RescueCall
-from app.rescue.cases import CASES, Case, case_for
+from app.rescue.cases import CASES, MAX_PROMPT, Case, case_for, with_instructions
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -38,6 +38,8 @@ class StartIn(BaseModel):
     type: Literal["start"]
     awb: str = Field(min_length=1, max_length=20)  # the record: an AWB, or an appointment id
     case: str | None = Field(default=None, max_length=40)
+    instructions: str = Field(default="", max_length=MAX_PROMPT)  # milestone 2: the operator's own steps
+    tools: list[str] | None = Field(default=None, max_length=20)  # with instructions: which of the case's tools
 
 
 class SayIn(BaseModel):
@@ -85,15 +87,27 @@ def snapshot(dms: DMS, awb: str, case: Case | None = None) -> dict[str, Any]:
     }
 
 
-def case_info(case: Case) -> dict[str, Any]:
+def case_info(case: Case, brain: Any = None) -> dict[str, Any]:
     """What the call page needs to draw a case: its name, its records, and the "what the agent did" steps."""
-    return {
+    info: dict[str, Any] = {
         "id": case.id,
         "title": case.title,
         "blurb": case.blurb,
         "kind": case.kind,
+        "tools": [t for t in case.tools if t not in ("set_stage", "escalate")],  # the ones an operator may untick
         "steps": [{"label": label, "tools": list(tools)} for label, tools in case.panel],
+        "custom": case.custom,
     }
+    if case.custom and brain is not None and brain.simulated:
+        info["warning"] = "The keyword brain cannot read instructions: it follows the case's own script."
+    return info
+
+
+@router.get("/api/rescue/brain")
+def brain_info(request: Request) -> dict[str, Any]:
+    """Which brain answers calls here: the page warns that the keyword brain cannot read your instructions."""
+    brain = request.app.state.rescue_brain
+    return {"name": brain.name, "simulated": brain.simulated}
 
 
 @router.get("/api/rescue/cases")
@@ -147,14 +161,15 @@ async def rescue(ws: WebSocket) -> None:
                 if kind == "start":
                     start = StartIn.model_validate_json(raw)
                     dms = fresh_dms()  # every call starts from the same clean data
-                    call = RescueCall(dms, start.awb, brain, case=case_for(start.case, start.awb))
+                    case = with_instructions(case_for(start.case, start.awb), start.instructions, start.tools)
+                    call = RescueCall(dms, start.awb, brain, case=case)
                     await ws.send_json(
                         {
                             "type": "call",
                             "brain": brain.name,
                             "simulated": brain.simulated,
                             "shipment": call.shipment,
-                            "case": case_info(call.case),
+                            "case": case_info(call.case, brain),
                         }
                     )
                     text = None

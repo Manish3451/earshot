@@ -23,7 +23,15 @@ export type Shipment = {
 export type Outcome = { title: string; text: string; tone: "success" | "error" | "accent" };
 export type Dms = { status: string; outcome: Outcome | null; shipment: { status: string; landmark?: string | null } };
 // What the server says about the case (backend/app/rescue/cases.py): drawn as the "what the agent did" panel.
-export type CaseInfo = { id: string; title: string; blurb: string; kind: string; steps: { label: string; tools: string[] }[] };
+export type CaseInfo = {
+  id: string;
+  title: string;
+  blurb: string;
+  kind: string;
+  steps: { label: string; tools: string[] }[];
+  custom?: boolean; // the call runs on your own instructions
+  warning?: string;
+};
 export type State = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "ended";
 
 export function useLiveCall() {
@@ -117,7 +125,7 @@ export function useLiveCall() {
     }
   };
 
-  const call = async (awb: string, caseId?: string) => {
+  const call = async (start: { awb: string; case?: string; instructions?: string; tools?: string[] }) => {
     hangUp();
     setError(null);
     setLines([]);
@@ -145,7 +153,7 @@ export function useLiveCall() {
       if (office) ambience.current.start();
       mic.current = new MicStreamer();
       await mic.current.start((pcm) => sock.readyState === WebSocket.OPEN && sock.send(pcm)); // nonstop
-      sock.send(JSON.stringify({ type: "start", awb, case: caseId }));
+      sock.send(JSON.stringify({ type: "start", ...start }));
     } catch (e) {
       const err = e as Error;
       setError(err.name === "NotAllowedError" ? "Microphone blocked: allow it from the icon left of the address bar." : err.message);
