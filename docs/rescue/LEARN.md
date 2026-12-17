@@ -211,3 +211,20 @@ each model plugs in through an adapter that `.env` picks.
 **Try it:** `STT_PROVIDER=fake TTS_PROVIDER=fake uv run uvicorn app.main:app` runs the whole app with no GPU.
 **Break it on purpose:** set `TTS_PROVIDER=sarvam` and start the app. Read the error, then find the line that raised it.
 **Read more:** the "Hexagonal architecture" article by Alistair Cockburn (who coined "ports and adapters"); the Python docs on `typing.Protocol` (PEP 544).
+
+## Milestone: the speed fix (2026-12-17)
+**What:** the reschedule-request turn went from 3 trips to the AI to 1. First sound: ~2.2 s → ~1.1 s (EVAL.md 7e–7g).
+
+**The story (a good interview answer):**
+1. Measured: every trip to the AI costs ~0.6 s of silence, and one turn made 3 trips.
+2. Removed trip 1 by giving the free slots up front, in the starting info ([agent.py](../../backend/app/rescue/agent.py), `_free_slots`).
+3. Tried to remove trip 2 with a prompt ("speak in the same reply as set_stage"). **DeepSeek ignored it.** Lesson: don't fix design problems with prompts.
+4. Removed trip 2 by redesigning: the identity check travels WITH each booking tool (`customer_confirmed_identity`), instead of being a separate step ([toolbox.py](../../backend/app/rescue/toolbox.py), `_check_rules`, `_advance_after`). Same safety, one trip.
+
+**Key ideas:**
+- **Round trips are the real cost** in voice AI, more than model speed.
+- **Bank-teller analogy:** don't phone the manager before every answer; write "ID checked" on the slip when money moves.
+- **Safety in code, not in prompts:** the AI can skip instructions; the lock can't be skipped.
+- **Some waits are on purpose:** the booking turn still takes 2 trips, because the agent must not say "booked" before the database confirms it.
+
+**Check yourself:** why can't `_advance_after` move the stage after `update_address`? (Hint: what might the customer do next?)
