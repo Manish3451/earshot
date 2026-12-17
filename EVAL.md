@@ -107,3 +107,14 @@ What it shows:
 - The real cost is **tool rounds**. Each round is a full trip to OpenRouter (~0.5–0.8 s), and the AI may not speak before its tools return. The `set_stage` bookkeeping call alone costs one round per turn.
 - With the keyword brain (7d) the same turn sent its first audio after ~380 ms; with DeepSeek, after ~2.0–2.3 s. Next fixes: track the stage in code (no round), give the slots to the AI up front, and test a faster model or provider.
 - DeepSeek writes Hindi in Latin script and uses the male "bol raha hoon" with a female voice (Nivedita). That is part of the deferred voice-quality work.
+
+### 7f. Speed fix, first try (2026-12-17)
+Same setup as 7e (app on the pod, DeepSeek V4.1 Flash 1214, Silero 400 ms, the synthetic Hindi reschedule clip, AWB1001), 5 calls. Changes: the free slots go into the model's starting info (no `get_slots` round), the prompt asks for words in the same reply as `set_stage`, and the loop no longer adds a fallback line after a tool round. Measured cost **$0.0014**.
+
+| | 7e (before) | 7f (after) |
+|---|---|---|
+| model rounds in the reschedule turn | 3 (`set_stage`, `get_slots`, words) | **2** (`set_stage`, words) |
+| first audio after the 400 ms window | 1,966 / 2,218 / 2,290 ms | **1,739 / 1,966 / 2,134 / 2,137 / 2,165 ms** (median 2,134) |
+| the AI's first words | 1,520–1,851 ms | 1,242–1,655 ms |
+
+The slots change worked (one round fewer). The prompt change did not: DeepSeek still sends `set_stage` alone, waits for its result, and only then writes the words, so the median gain is only ~85 ms. The other costs that remain in the turn: the first sentence is long, so it takes ~250–400 ms to finish writing it before the voice can start, and hearing takes ~245 ms.

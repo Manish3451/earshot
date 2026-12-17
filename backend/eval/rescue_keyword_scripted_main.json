@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-16T11:05:28+00:00",
+ "finished_at": "2026-12-17T08:23:43+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -101,28 +101,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-17"
+          "day": "2026-12-18"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 3,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -161,7 +161,7 @@
           "awb": "AWB1001",
           "slot_id": 3,
           "replayed": false,
-          "day": "2026-12-17",
+          "day": "2026-12-18",
           "window": "17:00-19:00"
          },
          "ms": 0.06
@@ -259,28 +259,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 10,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 11,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 12,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -319,7 +319,7 @@
           "awb": "AWB1001",
           "slot_id": 10,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "10:00-12:00"
          },
          "ms": 0.05
@@ -443,28 +443,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-17"
+          "day": "2026-12-18"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 4,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 5,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 6,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -503,10 +503,10 @@
           "awb": "AWB1002",
           "slot_id": 6,
           "replayed": false,
-          "day": "2026-12-17",
+          "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.06
         },
         {
          "name": "set_stage",
@@ -646,10 +646,10 @@
       0.1,
       0.1,
       0.1,
-      0.5,
-      0.2,
       0.1,
       0.1,
+      0.0,
+      0.0,
       0.0
      ],
      "transcript": [
@@ -699,35 +699,35 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-17"
+          "day": "2026-12-18"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 7,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 8,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 9,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -759,7 +759,7 @@
           "awb": "AWB1003",
           "slot_id": 9,
           "replayed": false,
-          "day": "2026-12-17",
+          "day": "2026-12-18",
           "window": "17:00-19:00"
          },
          "ms": 0.05
@@ -827,7 +827,7 @@
           "awb": "AWB1005",
           "status": "ESCALATED"
          },
-         "ms": 0.02
+         "ms": 0.03
         }
        ]
       }
@@ -1001,35 +1001,35 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 10,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 11,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 12,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -1061,10 +1061,10 @@
           "awb": "AWB1001",
           "slot_id": 12,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.04
+         "ms": 0.05
         },
         {
          "name": "notify_driver",
@@ -1173,28 +1173,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-17"
+          "day": "2026-12-18"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 2,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 3,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -1219,21 +1219,21 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-17"
+          "day": "2026-12-18"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 2,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 3,
-            "day": "2026-12-17",
+            "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -1272,7 +1272,7 @@
           "awb": "AWB1001",
           "slot_id": 2,
           "replayed": false,
-          "day": "2026-12-17",
+          "day": "2026-12-18",
           "window": "14:00-16:00"
          },
          "ms": 0.02
@@ -1312,7 +1312,7 @@
      },
      "agent_turns": 3,
      "think_ms": [
-      0.0,
+      0.1,
       0.1,
       0.1,
       0.1,

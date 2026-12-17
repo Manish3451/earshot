@@ -24,7 +24,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Protocol
 
 from app.core.llm import LLMResult
@@ -57,21 +57,28 @@ Today is {today} ({weekday}). Slots exist only for the next 3 days.
 Shipment (loaded before the call; do not read all of it out):
 {facts}
 
+Free delivery slots for this pincode (refreshed before every reply; id: day, time):
+{slots}
+
 Current stage: {stage}. Stages in order: VERIFY → EXPLAIN → DIAGNOSE → RESOLVE → CONFIRM → UPDATE → CLOSE.
 - VERIFY: greet and confirm you are speaking to {name}. Share NO order details before they confirm. If it is
   someone else, apologise and escalate with reason wrong_person.
 - EXPLAIN / DIAGNOSE: say briefly why the delivery failed and find out what they want.
-- RESOLVE: use get_slots and offer at most 3 slots, or take a corrected address with a landmark
-  (update_address), or record a refusal (mark_refused). For a COD order, check they will pay at the door.
+- RESOLVE: offer at most 3 slots from the free slots above (no need to call get_slots), or take a corrected
+  address with a landmark (update_address), or record a refusal (mark_refused). For a COD order, check they will
+  pay at the door.
 - CONFIRM: get a clear yes to ONE exact slot before calling reschedule. If you offered one exact slot and the
   customer said yes, that IS the confirmation: book it now, don't ask again.
 - UPDATE: after booking, pass any delivery instruction to the driver with notify_driver.
 - CLOSE: say a short thank-you, and call set_stage CLOSE.
-Call set_stage whenever the stage changes. Escalate (dispute, anger, a request beyond 3 days, repeated confusion)
-with a summary a human can act on, then tell the customer a person from the team will call them back.
+Call set_stage whenever the stage changes, in the same reply as your words. Escalate (dispute, anger, a request
+beyond 3 days, repeated confusion) with a summary a human can act on, then tell the customer a person from the
+team will call them back.
 Never invent slots, prices or policies; use the tools. If a tool returns ok=false, read its error and adapt.
-Your words are spoken the moment you write them: call the tools you need FIRST, then speak. Never say something is
-booked, updated or sent before its tool call has returned ok=true."""
+Your words are spoken the moment you write them. set_stage only records progress, so write your words in the same
+reply as set_stage. Tools that CHANGE things (reschedule, update_address, mark_refused, notify_driver, escalate):
+call them FIRST and speak after the result; never say something is booked, updated or sent before it returned
+ok=true. After tool results, if you already said everything, reply with no words."""
 
 
 OnText = Callable[[str], Awaitable[None]]
@@ -173,7 +180,22 @@ class RescueCall:
             facts=json.dumps(facts, ensure_ascii=False, indent=1),
             stage=self.stage,
             name=s["customer_name"],
+            slots=self._free_slots(),
         )
+
+    def _free_slots(self) -> str:
+        """The next 3 days' free slots, read fresh from the delivery system before every reply. Giving them up front
+        saves the model a get_slots round trip (~0.6 s of silence on the line). A slot that fills up meanwhile is
+        still safe: reschedule re-checks, and the database refuses overbooking."""
+        lines = []
+        for offset in (1, 2, 3):
+            day = self.today + timedelta(days=offset)
+            got = self.dms.get_slots(self.shipment["pincode"], day.isoformat())
+            for slot in got.get("slots", []):
+                lines.append(
+                    f"{slot['id']}: {day.isoformat()} ({day.strftime('%A')}), {slot['start_hr']}-{slot['end_hr']}"
+                )
+        return "\n".join(lines) or "none (escalate: no slots in the next 3 days)"
 
     # ---- the loop -------------------------------------------------------------------
 
@@ -185,8 +207,13 @@ class RescueCall:
         everything the customer will hear goes through on_say exactly once.
         """
         streamed: list[str] = []
+        new_round = False
 
         async def on_text(piece: str) -> None:
+            nonlocal new_round
+            if new_round and streamed and not streamed[-1][-1:].isspace():
+                piece = " " + piece  # words from a later round: keep sentences apart ("…hoon. Kal…")
+            new_round = False
             streamed.append(piece)
             if on_say is not None:
                 await on_say(piece)
@@ -200,16 +227,19 @@ class RescueCall:
         think_ms: list[float] = []
         first_text_ms: float | None = None  # streaming: brain time until the first spoken words
         cost = 0.0
-        say = ""
+        said: list[str] = []  # the model's words from EVERY round (words may come with a tool call, e.g. set_stage)
+        extra = ""  # words the code adds (hand-over, fallback), never streamed
         for _ in range(MAX_STEPS):
+            new_round = True
             r = await (self.brain.think(self) if on_say is None else self.brain.think(self, on_text))
             think_ms.append(round(r.latency_ms, 1))
             if r.first_text_ms is not None and first_text_ms is None:
                 first_text_ms = round(sum(think_ms[:-1]) + r.first_text_ms, 1)
             cost += r.cost_usd
             self.messages.append(r.message or {"role": "assistant", "content": r.content})
+            if r.content.strip():
+                said.append(r.content.strip())
             if not r.tool_calls:
-                say = r.content.strip()
                 break
             for tc in r.tool_calls:
                 result = self.toolbox.run(tc.name, tc.arguments)
@@ -217,18 +247,19 @@ class RescueCall:
                     {"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, ensure_ascii=False)}
                 )
         else:
-            say = self._hand_over("the agent got stuck in a loop of tool calls")
+            extra = self._hand_over("the agent got stuck in a loop of tool calls")
         if not self.done and self.turns >= MAX_TURNS:
-            say = self._hand_over("the call ran too long without a result")
-        if not say:  # some models finish with tools and no words; never leave the line silent
-            say = "Dhanyavaad, aapka din shubh ho." if self.done else "Maaf kijiye, kya aap phir se bata sakte hain?"
-            self.messages.append({"role": "assistant", "content": say})
-        spoken = "".join(streamed).strip()
-        if on_say is not None and say not in spoken:  # not streamed (rules brain, hand-over, fallback): say it now
-            await on_say((" " if spoken else "") + say)
-            spoken = f"{spoken} {say}".strip()
-        if spoken:
-            say = spoken  # with streaming, words written before a tool call were spoken too
+            extra = self._hand_over("the call ran too long without a result")
+        model_say = " ".join(said)
+        if not model_say and not extra:  # finished with tools and no words at all: never leave the line silent
+            extra = "Dhanyavaad, aapka din shubh ho." if self.done else "Maaf kijiye, kya aap phir se bata sakte hain?"
+            self.messages.append({"role": "assistant", "content": extra})
+        if on_say is not None:
+            if model_say and not streamed:  # a brain that does not stream (rules brain): say its words now, once
+                await on_say(model_say)
+            if extra:
+                await on_say((" " if model_say else "") + extra)
+        say = " ".join(p for p in (model_say, extra) if p)
         return TurnResult(
             say=say,
             stage=self.stage,

@@ -297,3 +297,68 @@ async def test_llm_brain_uses_rescue_model_with_reasoning_off():
     assert brain.name == "deepseek/deepseek-v4.1-flash-1214"
     assert sent["model"] == brain.name
     assert sent["reasoning"] == {"enabled": False}
+
+
+# ---- speed: fewer round trips to the model (milestone 2) --------------------------------------------
+
+
+class TalkingBrain:
+    """Replies that carry words AND tool calls together, the way a real model does. Streams when asked."""
+
+    name, simulated = "fake", True
+
+    def __init__(self, steps):
+        self.steps, self.calls = list(steps), 0
+
+    async def think(self, call, on_text=None):
+        self.calls += 1
+        words, tools = self.steps.pop(0) if self.steps else ("", [])
+        if on_text and words:
+            for piece in words.split(" "):
+                await on_text(piece + " ")
+        calls = [ToolCall(f"t{i}", name, args) for i, (name, args) in enumerate(tools)]
+        msg = {"role": "assistant", "content": words}
+        return LLMResult(words, calls, "fake", 0, 0, 0.0, 1.0, msg)
+
+
+def test_the_model_sees_the_free_slots_up_front_and_they_stay_fresh(dms):
+    call = RescueCall(dms, "AWB1001", TalkingBrain([]), today=TODAY)
+    tight = slot(dms, 10)  # tomorrow 10-12 holds just one parcel
+    assert f"{tight}: 2026-12-17 (Thursday), 10-12" in call.system_prompt()
+    dms.conn.execute("UPDATE slots SET booked = capacity WHERE id = ?", (tight,))  # someone else takes it
+    assert f"{tight}: 2026-12-17" not in call.system_prompt()  # rebuilt before every reply: never offered stale
+
+
+async def test_words_spoken_with_set_stage_need_no_extra_round_and_get_no_fallback(dms):
+    """Customer confirms → ONE reply: set_stage + the words. The follow-up round has nothing to add: no fallback."""
+    brain = TalkingBrain(
+        [("Dhanyavaad Rahul ji. Kal shaam 5 se 7 theek rahega?", [("set_stage", {"stage": "EXPLAIN"})])]
+    )
+    call = RescueCall(dms, "AWB1001", brain, today=TODAY)
+    spoken: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        spoken.append(piece)
+
+    t = await call.turn("haan main Rahul", on_say)
+    assert call.stage == "EXPLAIN" and [e.name for e in t.tools] == ["set_stage"]
+    assert "".join(spoken).strip() == "Dhanyavaad Rahul ji. Kal shaam 5 se 7 theek rahega?"  # once, no "Maaf kijiye"
+    assert t.say == "Dhanyavaad Rahul ji. Kal shaam 5 se 7 theek rahega?"
+    assert brain.calls == 2 and spoken  # words came with the FIRST reply; the 2nd (after the tool) added nothing
+
+
+async def test_without_streaming_words_from_a_tool_round_are_still_said(dms):
+    brain = TalkingBrain([("Dhanyavaad Rahul ji.", [("set_stage", {"stage": "EXPLAIN"})]), ("Kab bhejein?", [])])
+    t = await RescueCall(dms, "AWB1001", brain, today=TODAY).turn("haan")
+    assert t.say == "Dhanyavaad Rahul ji. Kab bhejein?"
+
+
+async def test_streamed_words_from_two_rounds_stay_separate_sentences(dms):
+    brain = TalkingBrain([("Ek second.", [("set_stage", {"stage": "EXPLAIN"})]), ("Kal 5 se 7?", [])])
+    pieces: list[str] = []
+
+    async def on_say(piece: str) -> None:
+        pieces.append(piece)
+
+    await RescueCall(dms, "AWB1001", brain, today=TODAY).turn("haan", on_say)
+    assert "".join(pieces).strip() == "Ek second. Kal 5 se 7?"  # not "second.Kal": the splitter needs the space
