@@ -1,6 +1,6 @@
 """The launcher: a tiny always-on page (free hosting) that wakes the GPU pod and sends you to the app.
 
-    you ─► launcher (code) ─► POST /api/start ─► RunPod API: resume the pod
+    you ─► launcher (code) ─► POST /api/start ─► RunPod API: resume the pod      (POST /api/stop: the off switch)
              │  GET /api/status every 3 s:
              │     stopped ─► booting (GPU machine starting) ─► loading (models into GPU memory) ─► ready
              ▼
@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse
 GRAPHQL = "https://api.runpod.io/graphql"
 STATUS = "query Pod($id: String!) { pod(input: {podId: $id}) { id desiredStatus runtime { uptimeInSeconds } } }"
 RESUME = "mutation Resume($id: String!) { podResume(input: {podId: $id, gpuCount: 1}) { id desiredStatus } }"
+STOP = "mutation Stop($id: String!) { podStop(input: {podId: $id}) { id desiredStatus } }"
 MAX_TRIES, WINDOW_S = 10, 600  # wrong codes allowed per address per 10 minutes
 
 
@@ -54,6 +55,9 @@ class Pods:
 
     async def resume(self) -> None:
         await self._gql(RESUME)
+
+    async def stop(self) -> None:
+        await self._gql(STOP)
 
     def app_url(self) -> str:
         return f"https://{self.pod_id}-8000.proxy.runpod.net"
@@ -109,6 +113,16 @@ async def start(request: Request, body: dict[str, str]) -> dict[str, Any]:
     if pod.get("desiredStatus") != "RUNNING":
         await p.resume()  # can fail if that machine has no free GPU right now: the message says so
     return {"started": True}
+
+
+@app.post("/api/stop")
+async def stop(request: Request, body: dict[str, str]) -> dict[str, Any]:
+    """The off switch: stop the pod now (the network volume stays; only its storage bills)."""
+    check(request, body.get("code", ""))
+    p = pods()
+    if (await p.status()).get("desiredStatus") == "RUNNING":
+        await p.stop()
+    return {"stopped": True}
 
 
 @app.get("/api/status")

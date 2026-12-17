@@ -15,6 +15,7 @@ you ─► launcher (Render, free) ── access code ──► RunPod API: resu
 pod (RTX 4090, network volume at /workspace):                                 ▼
   boot.sh ─► Maya 2 :8080 ─► speech :8100 ─► app :8000 ◄── https://<pod>-8000.proxy.runpod.net/?code=…
          └─► idle_stop.sh: no call for 15 min ─► the pod stops itself (only the disk bills)
+  off switch: "Turn off GPU now" in the app, or "Stop GPU" on the launcher
 ```
 
 **What it costs.** Check RunPod's pricing page before you start (GPU per hour while ON; a network volume per GB per month, also while OFF). AI turns: DeepSeek, measured ~$0.0002 per turn (EVAL 7i–7l), capped by `LLM_MAX_COST_USD` in `.llm_env`.
@@ -27,7 +28,7 @@ pod (RTX 4090, network volume at /workspace):                                 �
 4. **Secrets on the volume** (mode 600, never in git; type them over SSH, they never pass through chat):
    - `/workspace/.speech_token`: `export SPEECH_TOKEN=<long random>`
    - `/workspace/.llm_env`: `LLM_API_KEY=<OpenRouter key with a credit limit>` and `LLM_MAX_COST_USD=0.50`
-   - `/workspace/.app_env`: `ACCESS_CODE=<long random, the one you share with testers>` (optional: `IDLE_MINUTES=15`, `MAYA2_VOICE=Nivedita`, `TTS_SPEED=1.25`)
+   - `/workspace/.app_env`: `ACCESS_CODE=<long random, the one you share with testers>` and `GPU_SWITCH=true` (the app's "Turn off GPU now" button; leave it out on a pod without a network volume). Optional: `IDLE_MINUTES=15`, `MAYA2_VOICE=Nivedita`, `TTS_SPEED=1.25`
 5. **Start everything at every pod start.** Pod → Edit → *Container start command*:
    `bash -c "/start.sh & sleep 5; bash /workspace/speech/runpod/boot.sh; sleep infinity"`
    (`/start.sh` is the template's own script: it runs SSH. `boot.sh` logs to `/workspace/logs/boot.log`.) Not yet tried on a real pod: check `boot.log` after the first start.

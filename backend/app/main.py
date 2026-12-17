@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from app.adapters import make_brain, make_speech
 from app.api.calls_routes import router as calls_router
 from app.api.duplex_routes import router as duplex_router
+from app.api.gpu_routes import router as gpu_router
 from app.api.rescue_routes import router as rescue_router
 from app.api.routes import router
 from app.calllog import CallLog
@@ -52,4 +53,6 @@ app.include_router(router)
 app.include_router(rescue_router)
 app.include_router(duplex_router)
 app.include_router(calls_router)
+app.include_router(gpu_router)
+app.state.activity = activity
 mount_frontend(app, settings.static_dir)

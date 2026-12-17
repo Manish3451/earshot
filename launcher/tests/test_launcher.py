@@ -15,6 +15,10 @@ class FakeRunPod:
         if request.url.host == "api.runpod.io":
             assert request.headers["authorization"] == "Bearer rp-key"
             q = request.read().decode()
+            if "podStop" in q:
+                self.stopped = getattr(self, "stopped", 0) + 1
+                self.status = "EXITED"
+                return httpx.Response(200, json={"data": {"podStop": {"id": "pod1", "desiredStatus": "EXITED"}}})
             if "podResume" in q:
                 self.resumed += 1
                 self.status = "RUNNING"
@@ -82,3 +86,13 @@ def test_runpod_errors_come_back_readable(setup):
     launcher.app.state.pods.http = httpx.AsyncClient(transport=httpx.MockTransport(broken))
     r = client.post("/api/start", json={"code": "open sesame"})
     assert r.status_code == 502 and "no longer any instances" in r.json()["detail"]
+
+
+def test_stop_turns_a_running_pod_off_and_needs_the_code(setup):
+    client, fake = setup
+    assert client.post("/api/stop", json={"code": "nope"}).status_code == 401
+    client.post("/api/stop", json={"code": "open sesame"})
+    assert getattr(fake, "stopped", 0) == 0  # already off: nothing to do
+    client.post("/api/start", json={"code": "open sesame"})
+    assert client.post("/api/stop", json={"code": "open sesame"}).json() == {"stopped": True}
+    assert fake.stopped == 1 and client.get("/api/status?code=open%20sesame").json()["phase"] == "stopped"

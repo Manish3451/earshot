@@ -28,11 +28,25 @@ export default function Call() {
   const [awb, setAwb] = useState("AWB1001");
   const [voiceUp, setVoiceUp] = useState<boolean | null>(null);
   const [timingsOn, setTimingsOn] = useState(false);
+  const [gpu, setGpu] = useState<{ switch: boolean; auto_stop_minutes: number } | null>(null);
+  const [gpuStopping, setGpuStopping] = useState(false);
 
   useEffect(() => {
     api<ShipmentRow[]>("/api/rescue/shipments").then(setShipments, () => setShipments([]));
     api<{ ok: boolean }>("/api/rescue/speech").then((r) => setVoiceUp(r.ok), () => setVoiceUp(false));
+    api<{ switch: boolean; auto_stop_minutes: number }>("/api/gpu").then(setGpu, () => setGpu(null));
   }, []);
+
+  const turnOffGpu = async () => {
+    if (!confirm("Turn the GPU off now? Calls stop working until someone presses Start GPU on the launcher.")) return;
+    c.hangUp();
+    try {
+      await api("/api/gpu/stop", { method: "POST" });
+      setGpuStopping(true);
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
 
   const live = c.state !== "idle" && c.state !== "ended";
   const mode = c.youTalking && live ? "you" : c.state;
@@ -141,7 +155,20 @@ export default function Call() {
           <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
           {voiceUp === null ? "checking the voice…" : voiceUp ? "GPU live: Maya Transcribe + Maya 2" : "voice offline: start the GPU"}
           {c.brain && ` · agent: ${c.brain}`}
+          {gpu?.switch && !gpuStopping && (
+            <>
+              {` · turns itself off after ${gpu.auto_stop_minutes} idle min · `}
+              <button type="button" onClick={turnOffGpu} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
+                Turn off GPU now
+              </button>
+            </>
+          )}
         </p>
+        {gpuStopping && (
+          <p role="status" className="rounded-lg border border-rule-2 bg-paper p-3 text-sm text-ink-2">
+            The GPU is turning off (billing stops in a few seconds). You can close this tab; start it again from the launcher.
+          </p>
+        )}
       </section>
 
       <aside aria-label="Shipment" className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
