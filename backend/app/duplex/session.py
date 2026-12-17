@@ -148,7 +148,7 @@ class DuplexSession:
             await self._ended(ev)
 
     async def _judge(self, pause: int, early: asyncio.Task[dict]) -> None:
-        """Smart turn: once the early transcript is in, answer now, or keep listening if it sounds unfinished."""
+        """Smart turn: once the early transcript is in, keep listening if it sounds unfinished; else the 400 ms rule."""
         try:
             text = ((await early).get("text") or "").strip()
         except Exception:  # noqa: BLE001 - no transcript: fall back to ending the turn now
@@ -158,7 +158,9 @@ class DuplexSession:
         if text and sounds_unfinished(text):
             await self.send_json({"type": "turn_hold", "text": text})  # "…कल शाम को और": wait, up to 1.2 s
             return
-        ev = self.endpointer.end_now()
+        # Sounds finished: back to the normal 400 ms rule. Never sooner: a real call showed "…बोल रहा हूँ" (a whole
+        # sentence) followed by "कल शाम को भेज दीजिए" after a 0.3 s pause. Only an audio model may answer sooner.
+        ev = self.endpointer.release()
         if ev is not None:
             await self._ended(ev)
 

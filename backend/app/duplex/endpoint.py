@@ -92,6 +92,13 @@ class Endpointer:
         if self._speaking:
             self._hold = True
 
+    def release(self) -> Event | None:
+        """Undo hold(): the pause ends at silence_ms as usual, or now if that much silence has already passed."""
+        self._hold = False
+        if self._speaking and self._quiet * self.chunk_ms >= self.silence_ms:
+            return self._finish(self._voiced * self.chunk_ms)
+        return None
+
     def end_now(self) -> Event | None:
         """End the turn at once (the caller decided the speaker has finished). None if they are talking again."""
         if not self._speaking or self._quiet == 0:

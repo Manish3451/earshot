@@ -59,3 +59,15 @@ def test_an_unfinished_sentence_is_not_cut_off(client):
         ws.send_bytes(tone(700) + quiet(900))  # "…पाँच बजे के बाद"
         msgs = read_until_type(ws, "transcript")
     assert msgs[-1]["text"] == "हाँ मैं राहुल, कल शाम को और पाँच बजे के बाद"  # ONE turn, the whole sentence
+
+
+def test_release_never_ends_a_turn_before_the_normal_silence():
+    ep = EnergyEndpointer(silence_ms=400, max_silence_ms=1200)
+    ep.feed(quiet(300) + tone(600) + quiet(260))  # a 0.26 s pause, like "…बोल रहा हूँ ‖ कल शाम को…"
+    ep.hold()
+    assert ep.release() is None  # sounds finished, but only 260 ms of silence: keep listening
+    assert [e.kind for e in ep.feed(tone(500))] == []  # they go on: same turn
+    ep.hold()
+    ep.feed(quiet(500))
+    end = ep.release()
+    assert end.kind == "speech_end" and end.speech_ms >= 1000  # one turn, both halves
