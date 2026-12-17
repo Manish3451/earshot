@@ -283,6 +283,7 @@ async def test_llm_brain_uses_rescue_model_with_reasoning_off():
     from types import SimpleNamespace
 
     from app.rescue.brains import LLMBrain
+    from app.rescue.cases import CASES
 
     sent: dict = {}
 
@@ -294,7 +295,8 @@ async def test_llm_brain_uses_rescue_model_with_reasoning_off():
             return None
 
     brain = LLMBrain(FakeLLM())  # type: ignore[arg-type]
-    await brain.think(SimpleNamespace(system_prompt=lambda: "sys", messages=[]))  # type: ignore[arg-type]
+    call = SimpleNamespace(system_prompt=lambda: "sys", messages=[], case=CASES["failed_delivery"])
+    await brain.think(call)  # type: ignore[arg-type]
     assert brain.name == "deepseek/deepseek-v4.1-flash-1214"
     assert sent["model"] == brain.name
     assert sent["reasoning"] == {"enabled": False}

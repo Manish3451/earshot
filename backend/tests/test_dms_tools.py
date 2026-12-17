@@ -85,10 +85,12 @@ def test_same_key_for_a_different_booking_is_refused(dms):
 def test_moving_a_booking_frees_the_old_slot(dms):
     evening = slot_id(dms, "400069", TOMORROW, 17)
     afternoon = slot_id(dms, "400069", TOMORROW, 14)
+    before = {r["id"]: r["booked"] for r in dms.conn.execute("SELECT id, booked FROM slots")}
     dms.reschedule("AWB1001", evening, "k1")
     dms.reschedule("AWB1001", afternoon, "k2")
     booked = {r["id"]: r["booked"] for r in dms.conn.execute("SELECT id, booked FROM slots")}
-    assert booked[evening] == 0 and booked[afternoon] == 1
+    # (the afternoon already holds a COD order from the demo data)
+    assert booked[evening] == before[evening] and booked[afternoon] == before[afternoon] + 1
 
 
 def test_full_slot_fails_cleanly(dms):

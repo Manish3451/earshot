@@ -26,7 +26,8 @@ def connect(path: str = ":memory:") -> sqlite3.Connection:
 
 
 def seed(conn: sqlite3.Connection, today: date | None = None) -> None:
-    """Demo data: 3 customers, 2 drivers, 5 failed shipments, slots for the next 3 days.
+    """Demo data: 3 customers, 2 drivers, 5 failed shipments, 2 COD orders on their way, 1 more unclear address,
+    delivery slots for the next 3 days, and 2 clinic appointments with the doctors' free hours.
 
     All people and phone numbers are made up.
     """
@@ -71,6 +72,7 @@ def seed(conn: sqlite3.Connection, today: date | None = None) -> None:
                     "customer_unavailable",
                 ),
                 ("AWB1005", 2, 2, "House 18, Sector 9", None, "110092", 0, "phone_unreachable"),
+                ("AWB1008", 1, 1, "Sai Complex, Andheri", None, "400069", 0, "address_unclear"),
             ],
         )
         # Every pincode gets a morning, afternoon and evening slot on each of the next 3 days.
@@ -83,3 +85,45 @@ def seed(conn: sqlite3.Connection, today: date | None = None) -> None:
                     capacity = 1 if (offset, pincode, start) == (1, "400069", 10) else 20
                     rows.append((pincode, day, start, end, capacity))
         conn.executemany("INSERT INTO slots (pincode, day, start_hr, end_hr, capacity) VALUES (?, ?, ?, ?, ?)", rows)
+
+        # Cash-on-delivery orders already booked for tomorrow (the "COD confirmation" case calls BEFORE delivery).
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        for awb, customer, driver, address, pincode, amount, start in (
+            ("AWB1006", 1, 1, "Flat 302, B-wing, Green Park Society, Andheri East", "400069", 1299, 14),
+            ("AWB1007", 2, 2, "House 18, Sector 9", "110092", 649, 17),
+        ):
+            slot = conn.execute(
+                "SELECT id FROM slots WHERE pincode = ? AND day = ? AND start_hr = ?", (pincode, tomorrow, start)
+            ).fetchone()["id"]
+            conn.execute(
+                "INSERT INTO shipments (awb, customer_id, driver_id, address, pincode, cod_amount, status, slot_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'OUT_FOR_DELIVERY', ?)",
+                (awb, customer, driver, address, pincode, amount, slot),
+            )
+            conn.execute("UPDATE slots SET booked = booked + 1 WHERE id = ?", (slot,))
+
+        # The clinic: two doctors, free hours on the next 3 days, and one appointment each.
+        hours = (10, 11, 12, 16, 17, 18)
+        conn.executemany(
+            "INSERT INTO doctor_slots (doctor, day, hour) VALUES (?, ?, ?)",
+            [
+                (doctor, (today + timedelta(days=offset)).isoformat(), hour)
+                for doctor in ("Dr. Mehta", "Dr. Kapoor")
+                for offset in (1, 2, 3)
+                for hour in hours
+            ],
+        )
+        for apt, customer, doctor, offset, hour in (
+            ("APT2001", 1, "Dr. Mehta", 1, 11),
+            ("APT2002", 2, "Dr. Kapoor", 2, 16),
+        ):
+            day = (today + timedelta(days=offset)).isoformat()
+            slot = conn.execute(
+                "SELECT id FROM doctor_slots WHERE doctor = ? AND day = ? AND hour = ?", (doctor, day, hour)
+            ).fetchone()["id"]
+            conn.execute("UPDATE doctor_slots SET taken = 1 WHERE id = ?", (slot,))
+            conn.execute(
+                "INSERT INTO appointments (id, customer_id, clinic, doctor, slot_id, status)"
+                " VALUES (?, ?, ?, ?, ?, 'BOOKED')",
+                (apt, customer, "Earshot Health, Andheri", doctor, slot),
+            )

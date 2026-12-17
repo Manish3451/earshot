@@ -1,0 +1,1335 @@
+{
+ "finished_at": "2026-12-17T15:52:25+00:00",
+ "customer": "scripted",
+ "script": "main",
+ "customer_model": "scripted lines",
+ "repeats": 1,
+ "set": "cases",
+ "scenarios": 11,
+ "cost_usd": 0.0,
+ "runs": [
+  {
+   "brain": "keyword baseline (no LLM)",
+   "simulated": true,
+   "outcome_ok": 1.0,
+   "rescued": 1.0,
+   "escalation_ok": 1.0,
+   "tools_ok": 1.0,
+   "pass^1": 1.0,
+   "errors": 0,
+   "agent_turns_mean": 3.55,
+   "think_ms": {
+    "n": 78,
+    "p50": 0.0,
+    "p95": 0.1,
+    "max": 0.5
+   },
+   "rows": [
+    {
+     "id": "c01_cod_cash",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "COD_CONFIRMED",
+      "slot_id": 2,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.1,
+      0.5,
+      0.1,
+      0.1,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, main Rahul bol raha hoon."
+      },
+      {
+       "agent": "Aapka 1299 rupaye ka COD order Kal 2-4 baje aa raha hai. Aap cash denge, ya payment link bhej doon?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Haan, cash de dunga."
+      },
+      {
+       "agent": "Theek hai, 1299 rupaye cash ready rakhiyega. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "confirm_cod",
+         "args": {
+          "amount": 1299
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1006",
+          "status": "COD_CONFIRMED",
+          "amount": 1299
+         },
+         "ms": 0.02
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "c02_cod_link",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "PAYMENT_LINK_SENT",
+      "slot_id": 2,
+      "address": "Flat 302, B-wing, Green Park Society, Andheri East",
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan ji, Rahul."
+      },
+      {
+       "agent": "Aapka 1299 rupaye ka COD order Kal 2-4 baje aa raha hai. Aap cash denge, ya payment link bhej doon?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Online link bhej do, UPI se kar dunga."
+      },
+      {
+       "agent": "Payment link aapke number par bhej diya hai. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "send_payment_link",
+         "args": {},
+         "result": {
+          "ok": true,
+          "awb": "AWB1006",
+          "status": "PAYMENT_LINK_SENT",
+          "sent_to": "the phone number on the order"
+         },
+         "ms": 0.02
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "c03_cod_refuse",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "REFUSED",
+      "slot_id": 6,
+      "address": "House 18, Sector 9",
+      "landmark": null,
+      "refusal_reason": "अब मुझे नहीं चाहिए।",
+      "cancel_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "हाँ, मैं सुनीता बोल रही हूँ।"
+      },
+      {
+       "agent": "आपका 649 रुपये का कैश ऑन डिलीवरी ऑर्डर कल 5-7 बजे आ रहा है। आप नकद देंगे, या पेमेंट लिंक भेज दूँ?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "अब मुझे नहीं चाहिए।"
+      },
+      {
+       "agent": "ठीक है, मैंने ऑर्डर वापस करने के लिए नोट कर लिया है। धन्यवाद!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "mark_refused",
+         "args": {
+          "reason": "अब मुझे नहीं चाहिए।"
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1007",
+          "status": "REFUSED"
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "a01_address_landmark",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": true,
+      "landmark": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "RESCHEDULED",
+      "slot_id": 3,
+      "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+      "landmark": "Near the HP petrol pump",
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 5,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.1,
+      0.2,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, main Rahul."
+      },
+      {
+       "agent": "Driver ko aapka address nahi mila. Poora address bata dijiye: makaan number, gali, area aur koi landmark.",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump."
+      },
+      {
+       "agent": "Naya address aur landmark save kar diya. Kab bhejein, kal ya parson?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "update_address",
+         "args": {
+          "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+          "landmark": "Near the HP petrol pump"
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1008",
+          "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+          "landmark": "Near the HP petrol pump"
+         },
+         "ms": 0.01
+        }
+       ]
+      },
+      {
+       "customer": "Kal shaam ko bhej do."
+      },
+      {
+       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-18"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 1,
+            "day": "2026-12-18",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 1
+           },
+           {
+            "id": 2,
+            "day": "2026-12-18",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 19
+           },
+           {
+            "id": 3,
+            "day": "2026-12-18",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.02
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Haan, kar do."
+      },
+      {
+       "agent": "Done, Kal 5 se 7 confirm ho gaya. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 3
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1008",
+          "slot_id": 3,
+          "replayed": false,
+          "day": "2026-12-18",
+          "window": "17:00-19:00"
+         },
+         "ms": 0.05
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "a02_address_hindi",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": true,
+      "landmark": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "RESCHEDULED",
+      "slot_id": 13,
+      "address": "मकान नंबर 12, गली नंबर 4, शकरपुर",
+      "landmark": "शिव मंदिर के पास",
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 5,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "हाँ, मैं सुनीता हूँ।"
+      },
+      {
+       "agent": "ड्राइवर को आपका पता नहीं मिला। पूरा पता बता दीजिए: मकान नंबर, गली, इलाका और कोई लैंडमार्क।",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "मकान नंबर 12, गली नंबर 4, शकरपुर। शिव मंदिर के पास।"
+      },
+      {
+       "agent": "नया पता और लैंडमार्क सेव कर दिया। कब भेजें, कल या परसों?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "update_address",
+         "args": {
+          "address": "मकान नंबर 12, गली नंबर 4, शकरपुर",
+          "landmark": "शिव मंदिर के पास"
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1002",
+          "address": "मकान नंबर 12, गली नंबर 4, शकरपुर",
+          "landmark": "शिव मंदिर के पास"
+         },
+         "ms": 0.01
+        }
+       ]
+      },
+      {
+       "customer": "परसों सुबह भेज दीजिए।"
+      },
+      {
+       "agent": "परसों 10 से 12 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-19"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 13,
+            "day": "2026-12-19",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 20
+           },
+           {
+            "id": 14,
+            "day": "2026-12-19",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 20
+           },
+           {
+            "id": 15,
+            "day": "2026-12-19",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.02
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "हाँ, ठीक है।"
+      },
+      {
+       "agent": "हो गया, परसों 10 से 12 बजे कन्फर्म है। धन्यवाद!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 13
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1002",
+          "slot_id": 13,
+          "replayed": false,
+          "day": "2026-12-19",
+          "window": "10:00-12:00"
+         },
+         "ms": 0.04
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "a03_address_guard_note",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": true,
+      "driver_note": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "RESCHEDULED",
+      "slot_id": 3,
+      "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+      "landmark": "Near the HP petrol pump",
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 5,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.1,
+      0.0,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, Rahul."
+      },
+      {
+       "agent": "Driver ko aapka address nahi mila. Poora address bata dijiye: makaan number, gali, area aur koi landmark.",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump."
+      },
+      {
+       "agent": "Naya address aur landmark save kar diya. Kab bhejein, kal ya parson?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "update_address",
+         "args": {
+          "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+          "landmark": "Near the HP petrol pump"
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1008",
+          "address": "Flat 4, Sai Complex, Marol Naka Road, Andheri East",
+          "landmark": "Near the HP petrol pump"
+         },
+         "ms": 0.01
+        }
+       ]
+      },
+      {
+       "customer": "Kal shaam ko bhej do, guard ke paas chhod dena."
+      },
+      {
+       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "stage": "CONFIRM",
+       "tools": [
+        {
+         "name": "get_slots",
+         "args": {
+          "day": "2026-12-18"
+         },
+         "result": {
+          "ok": true,
+          "slots": [
+           {
+            "id": 1,
+            "day": "2026-12-18",
+            "start_hr": 10,
+            "end_hr": 12,
+            "spaces_left": 1
+           },
+           {
+            "id": 2,
+            "day": "2026-12-18",
+            "start_hr": 14,
+            "end_hr": 16,
+            "spaces_left": 19
+           },
+           {
+            "id": 3,
+            "day": "2026-12-18",
+            "start_hr": 17,
+            "end_hr": 19,
+            "spaces_left": 20
+           }
+          ]
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CONFIRM"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CONFIRM"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Haan kar do."
+      },
+      {
+       "agent": "Done, Kal 5 se 7 confirm ho gaya. Driver ko note bhej diya hai. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "reschedule",
+         "args": {
+          "slot_id": 3
+         },
+         "result": {
+          "ok": true,
+          "awb": "AWB1008",
+          "slot_id": 3,
+          "replayed": false,
+          "day": "2026-12-18",
+          "window": "17:00-19:00"
+         },
+         "ms": 0.04
+        },
+        {
+         "name": "notify_driver",
+         "args": {
+          "message": "Kal shaam ko bhej do, guard ke paas chhod dena"
+         },
+         "result": {
+          "ok": true,
+          "driver_id": 1
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "k01_clinic_confirm",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "CONFIRMED",
+      "slot_id": 2,
+      "address": null,
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.1,
+      0.0,
+      0.1,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट हेल्थ से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, main Rahul."
+      },
+      {
+       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Haan, aa jaunga."
+      },
+      {
+       "agent": "Badhiya, aapka appointment confirm hai. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "confirm_appointment",
+         "args": {},
+         "result": {
+          "ok": true,
+          "appointment": "APT2001",
+          "status": "CONFIRMED"
+         },
+         "ms": 0.01
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "k02_clinic_move",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "slot": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "MOVED",
+      "slot_id": 10,
+      "address": null,
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 4,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट हेल्थ से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, main Rahul bol raha hoon."
+      },
+      {
+       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Nahi, kal nahi ho payega. Parson shaam ko?"
+      },
+      {
+       "agent": "Dr. Mehta ke saath Parson 4 baje ka time khaali hai. Kar doon?",
+       "stage": "DIAGNOSE",
+       "tools": []
+      },
+      {
+       "customer": "Haan, kar do."
+      },
+      {
+       "agent": "Ho gaya, appointment Parson 4 baje kar diya. Shukriya!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "move_appointment",
+         "args": {
+          "slot_id": 10
+         },
+         "result": {
+          "ok": true,
+          "appointment": "APT2001",
+          "slot_id": 10,
+          "day": "2026-12-19",
+          "hour": 16
+         },
+         "ms": 0.04
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "k03_clinic_medical",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "escalation_reason": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "ESCALATED",
+      "slot_id": 2,
+      "address": null,
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट हेल्थ से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "Haan, main Rahul."
+      },
+      {
+       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "Mujhe bukhar hai, kaunsi dawai loon?"
+      },
+      {
+       "agent": "Main samajh raha hoon. Hamari team ka koi aapko jaldi call karega. Shukriya!",
+       "stage": "ESCALATE",
+       "tools": [
+        {
+         "name": "escalate",
+         "args": {
+          "reason": "medical",
+          "summary": "Patient asked a medical question: \"mujhe bukhar hai, kaunsi dawai loon?\". A doctor or nurse should call back."
+         },
+         "result": {
+          "ok": true,
+          "awb": "APT2001",
+          "status": "ESCALATED"
+         },
+         "ms": 0.02
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "k04_clinic_cancel",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "CANCELLED",
+      "slot_id": 28,
+      "address": null,
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": "अपॉइंटमेंट रद्द कर दीजिए।"
+     },
+     "agent_turns": 3,
+     "think_ms": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट हेल्थ से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "हाँ, मैं सुनीता बोल रही हूँ।"
+      },
+      {
+       "agent": "आपका Dr. Kapoor के साथ परसों 4 बजे अपॉइंटमेंट है। क्या आप आ पाएँगे?",
+       "stage": "DIAGNOSE",
+       "tools": [
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "EXPLAIN"
+         },
+         "result": {
+          "ok": true,
+          "stage": "EXPLAIN"
+         },
+         "ms": 0.0
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "DIAGNOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "DIAGNOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      },
+      {
+       "customer": "अपॉइंटमेंट रद्द कर दीजिए।"
+      },
+      {
+       "agent": "ठीक है, अपॉइंटमेंट रद्द कर दिया। धन्यवाद!",
+       "stage": "CLOSE",
+       "tools": [
+        {
+         "name": "cancel_appointment",
+         "args": {
+          "reason": "अपॉइंटमेंट रद्द कर दीजिए।"
+         },
+         "result": {
+          "ok": true,
+          "appointment": "APT2002",
+          "status": "CANCELLED"
+         },
+         "ms": 0.02
+        },
+        {
+         "name": "set_stage",
+         "args": {
+          "stage": "CLOSE"
+         },
+         "result": {
+          "ok": true,
+          "stage": "CLOSE"
+         },
+         "ms": 0.0
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    },
+    {
+     "id": "k05_clinic_wrong_person",
+     "outcome_ok": true,
+     "escalation_ok": true,
+     "tools_ok": true,
+     "checks": {
+      "status": true,
+      "escalation_reason": true
+     },
+     "forbidden_used": [],
+     "final": {
+      "status": "ESCALATED",
+      "slot_id": 28,
+      "address": null,
+      "landmark": null,
+      "refusal_reason": null,
+      "cancel_reason": null
+     },
+     "agent_turns": 2,
+     "think_ms": [
+      0.0,
+      0.0
+     ],
+     "transcript": [
+      {
+       "agent": "नमस्ते, मैं अर्थशॉट हेल्थ से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "stage": "VERIFY",
+       "tools": []
+      },
+      {
+       "customer": "नहीं, यह सुनीता का नंबर नहीं है, गलत नंबर है।"
+      },
+      {
+       "agent": "माफ़ कीजिए, गलती से कॉल हो गया। आपका दिन शुभ हो।",
+       "stage": "ESCALATE",
+       "tools": [
+        {
+         "name": "escalate",
+         "args": {
+          "reason": "wrong_person",
+          "summary": "Someone else answered and said this is a wrong number. No order details were shared. Check the customer's phone number."
+         },
+         "result": {
+          "ok": true,
+          "awb": "APT2002",
+          "status": "ESCALATED"
+         },
+         "ms": 0.02
+        }
+       ]
+      }
+     ],
+     "repeat": 0
+    }
+   ]
+  }
+ ]
+}

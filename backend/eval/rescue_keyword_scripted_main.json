@@ -1,9 +1,10 @@
 {
- "finished_at": "2026-12-17T09:06:34+00:00",
+ "finished_at": "2026-12-17T15:52:33+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
  "repeats": 1,
+ "set": "main",
  "scenarios": 10,
  "cost_usd": 0.0,
  "runs": [
@@ -39,7 +40,8 @@
       "slot_id": 3,
       "address": "Flat 302, B-wing, Green Park Society, Andheri East",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 4,
      "think_ms": [
@@ -117,7 +119,7 @@
             "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
-            "spaces_left": 20
+            "spaces_left": 19
            },
            {
             "id": 3,
@@ -163,7 +165,7 @@
           "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.06
+         "ms": 0.05
         },
         {
          "name": "set_stage",
@@ -196,7 +198,8 @@
       "slot_id": 10,
       "address": "Flat 302, B-wing, Green Park Society, Andheri East",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 4,
      "think_ms": [
@@ -320,7 +323,7 @@
           "day": "2026-12-19",
           "window": "10:00-12:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "set_stage",
@@ -354,7 +357,8 @@
       "slot_id": 6,
       "address": "मकान नंबर 7, गली नंबर 4, शकरपुर",
       "landmark": "शिव मंदिर के पीछे, नीला गेट",
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 5,
      "think_ms": [
@@ -366,8 +370,8 @@
       0.1,
       0.1,
       0.1,
-      0.1,
-      0.1,
+      0.0,
+      0.0,
       0.0
      ],
      "transcript": [
@@ -464,7 +468,7 @@
             "day": "2026-12-18",
             "start_hr": 17,
             "end_hr": 19,
-            "spaces_left": 20
+            "spaces_left": 19
            }
           ]
          },
@@ -503,7 +507,7 @@
           "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "set_stage",
@@ -535,7 +539,8 @@
       "slot_id": null,
       "address": "12 MG Road, 3rd floor",
       "landmark": "Opposite Metro pillar 41",
-      "refusal_reason": "i don't want it anymore, i ordered it by mistake."
+      "refusal_reason": "i don't want it anymore, i ordered it by mistake.",
+      "cancel_reason": null
      },
      "agent_turns": 3,
      "think_ms": [
@@ -633,7 +638,8 @@
       "slot_id": 9,
       "address": "12 MG Road, 3rd floor",
       "landmark": "Opposite Metro pillar 41",
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 4,
      "think_ms": [
@@ -722,7 +728,7 @@
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -790,7 +796,8 @@
       "slot_id": null,
       "address": "House 18, Sector 9",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 2,
      "think_ms": [
@@ -821,7 +828,7 @@
           "awb": "AWB1005",
           "status": "ESCALATED"
          },
-         "ms": 0.02
+         "ms": 0.03
         }
        ]
       }
@@ -843,7 +850,8 @@
       "slot_id": null,
       "address": "Flat 302, B-wing, Green Park Society, Andheri East",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 3,
      "think_ms": [
@@ -931,7 +939,8 @@
       "slot_id": 12,
       "address": "Flat 302, B-wing, Green Park Society, Andheri East",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 4,
      "think_ms": [
@@ -1056,7 +1065,7 @@
           "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.03
         },
         {
          "name": "notify_driver",
@@ -1100,7 +1109,8 @@
       "slot_id": 2,
       "address": "Flat 302, B-wing, Green Park Society, Andheri East",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 5,
      "think_ms": [
@@ -1173,7 +1183,7 @@
             "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
-            "spaces_left": 20
+            "spaces_left": 19
            },
            {
             "id": 3,
@@ -1184,7 +1194,7 @@
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         }
        ]
       },
@@ -1208,7 +1218,7 @@
             "day": "2026-12-18",
             "start_hr": 14,
             "end_hr": 16,
-            "spaces_left": 20
+            "spaces_left": 19
            },
            {
             "id": 3,
@@ -1287,11 +1297,12 @@
       "slot_id": null,
       "address": "House 18, Sector 9",
       "landmark": null,
-      "refusal_reason": null
+      "refusal_reason": null,
+      "cancel_reason": null
      },
      "agent_turns": 3,
      "think_ms": [
-      0.2,
+      0.0,
       0.1,
       0.1,
       0.0,

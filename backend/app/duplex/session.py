@@ -408,7 +408,7 @@ class DuplexSession:
     def _dms(self) -> dict[str, Any]:
         from app.api.rescue_routes import snapshot  # the same snapshot the text call uses
 
-        return snapshot(self.call.dms, self.call.awb)
+        return snapshot(self.call.dms, self.call.awb, self.call.case)
 
     async def _interrupt(self) -> None:
         """Barge-in: stop talking NOW, and remember only what the customer heard."""

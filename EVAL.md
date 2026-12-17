@@ -257,3 +257,14 @@ Same reply made by three self-hosted engines (files in `voice_try/`, not in git)
 | Indic Parler-TTS (style in words) | 11.4–13.9 s | after the whole reply (not streamed) | not picked |
 
 "B" = first sentence alone, the rest voiced in one piece, so the tune does not restart at every full stop. Now live: `_speak()` / `_gather()` in `session.py`. Timing probe unchanged (turn end 448 ms, first sound 242 ms).
+
+### 7q. Four call cases (2026-12-17, local, keyword brain: free)
+
+One agent, four jobs (`backend/app/rescue/cases.py`): failed delivery, cash on delivery, unclear address, clinic reminder. New scenario set `eval/case_scenarios.json` (11 calls), each in two wordings:
+
+| set | main wording | alt wording |
+|---|---|---|
+| new cases (11: 3 COD, 3 address, 5 clinic) | **11/11** | **11/11** |
+| original 10 failed deliveries (unchanged check) | 10/10 (as before) | 2/10 (as before) |
+
+The keyword rules and the new scripts were written together, so 11/11 shows the plumbing works (tools, rules, database, scorer), not that the cases are robust. The real test is an LLM run (`--set cases --brain llm`), not done: it needs paid model calls. The failed-delivery prompt was checked word for word against the one the paid evals used (only line breaks moved).

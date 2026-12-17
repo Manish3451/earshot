@@ -96,7 +96,15 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "properties": {
                     "reason": {
                         "type": "string",
-                        "enum": ["wrong_person", "dispute", "angry", "out_of_window", "not_understood", "other"],
+                        "enum": [
+                            "wrong_person",
+                            "dispute",
+                            "angry",
+                            "out_of_window",
+                            "not_understood",
+                            "medical",
+                            "other",
+                        ],
                     },
                     "summary": {
                         "type": "string",
@@ -109,13 +117,79 @@ TOOL_SPECS: list[dict[str, Any]] = [
     },
 ]
 
+TOOL_SPECS += [
+    {
+        "type": "function",
+        "function": {
+            "name": "confirm_cod",
+            "description": "The customer will pay cash at the door. amount = the COD amount in rupees, exactly.",
+            "parameters": {"type": "object", "properties": {"amount": {"type": "integer"}}, "required": ["amount"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "send_payment_link",
+            "description": "The customer wants to pay online: send a payment link to the phone number on the order.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_doctor_slots",
+            "description": "List the doctor's free hours on one day.",
+            "parameters": {
+                "type": "object",
+                "properties": {"day": {"type": "string", "description": "YYYY-MM-DD"}},
+                "required": ["day"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "confirm_appointment",
+            "description": "The patient said they will come at the booked time.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "move_appointment",
+            "description": "Move the appointment to another free hour of the same doctor. Only after a clear yes.",
+            "parameters": {"type": "object", "properties": {"slot_id": {"type": "integer"}}, "required": ["slot_id"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cancel_appointment",
+            "description": "The patient does not want the appointment. Record their reason.",
+            "parameters": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]},
+        },
+    },
+]
+
 # Rule 1, the identity lock, travels WITH every tool that changes something: the model declares, at the moment it acts,
 # that the person on the line confirmed who they are. (It used to be a separate set_stage(EXPLAIN) call: on a voice
 # call that cost a whole round trip to the model, ~0.6 s of silence, on every turn where a customer confirmed.)
 IDENTITY = "customer_confirmed_identity"
+WRITES = (
+    "reschedule",
+    "update_address",
+    "mark_refused",
+    "notify_driver",
+    "confirm_cod",
+    "send_payment_link",
+    "confirm_appointment",
+    "move_appointment",
+    "cancel_appointment",
+)
 for _spec in TOOL_SPECS:
     _fn = _spec["function"]
-    if _fn["name"] in ("reschedule", "update_address", "mark_refused", "notify_driver"):
+    if _fn["name"] in WRITES:
         _fn["parameters"]["properties"][IDENTITY] = {
             "type": "boolean",
             "description": "true only if the person on the line has said they are the customer",
@@ -123,8 +197,16 @@ for _spec in TOOL_SPECS:
         _fn["parameters"]["required"].append(IDENTITY)
 
 STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"]
-WRITE_TOOLS = {"reschedule", "update_address", "mark_refused", "notify_driver"}
-OUTCOME_TOOLS = {"reschedule", "update_address", "mark_refused", "escalate"}  # any of these = the case has a result
+WRITE_TOOLS = set(WRITES)
+# Any of these = the case has a result (notify_driver alone is not one).
+OUTCOME_TOOLS = WRITE_TOOLS - {"notify_driver"} | {"escalate"}
+SETTLES = {"reschedule", "update_address", "confirm_cod", "send_payment_link"}  # after one, a driver note makes sense
+SPECS = {spec["function"]["name"]: spec for spec in TOOL_SPECS}
+
+
+def specs_for(tools: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The tools ONE case may use, in the case's order: a clinic call never sees reschedule, and the reverse."""
+    return [SPECS[name] for name in tools]
 
 
 @dataclass
@@ -140,15 +222,17 @@ class ToolEvent:
 @dataclass
 class Toolbox:
     dms: DMS
-    shipment: dict[str, Any]  # loaded BEFORE dialling (get_shipment), so the agent starts with context
+    shipment: dict[str, Any]  # the record, loaded BEFORE dialling: a shipment, or an appointment (clinic case)
     call_id: str
+    allowed: tuple[str, ...] = tuple(SPECS)  # the case's tools; anything else is refused
     stage: str = "VERIFY"
     events: list[ToolEvent] = field(default_factory=list)
     customer_spoke: bool = False  # set by the agent loop once the customer has said anything
 
     @property
     def awb(self) -> str:
-        return self.shipment["awb"]
+        """The record's id: an AWB, or an appointment id."""
+        return self.shipment.get("awb") or self.shipment["id"]
 
     @property
     def outcome_recorded(self) -> bool:
@@ -195,6 +279,19 @@ class Toolbox:
                 return self.dms.mark_refused(self.awb, str(a["reason"]))
             if name == "notify_driver":
                 return self.dms.notify_driver(self.shipment["driver_id"], f"[{self.awb}] {a['message']}")
+            if name == "confirm_cod":
+                return self.dms.confirm_cod(self.awb, int(a["amount"]))
+            if name == "send_payment_link":
+                return self.dms.send_payment_link(self.awb)
+            if name == "get_doctor_slots":
+                return self.dms.get_doctor_slots(self.shipment["doctor"], str(a["day"]))
+            if name == "confirm_appointment":
+                return self.dms.confirm_appointment(self.awb)
+            if name == "move_appointment":
+                slot_id = int(a["slot_id"])
+                return self.dms.move_appointment(self.awb, slot_id, f"{self.call_id}:{self.awb}:{slot_id}")
+            if name == "cancel_appointment":
+                return self.dms.cancel_appointment(self.awb, str(a["reason"]))
             if name == "escalate":
                 result = self.dms.escalate(self.awb, str(a["reason"]), str(a["summary"]))
                 if result["ok"]:
@@ -206,6 +303,9 @@ class Toolbox:
 
     def _check_rules(self, name: str, args: dict[str, Any]) -> dict[str, Any] | None:
         """Rules the model cannot break. None = allowed."""
+        # Rule 0: only this case's tools (the model was never shown the others; this catches it inventing one).
+        if name not in self.allowed:
+            return {"ok": False, "error": f"{name} is not a tool for this call"}
         # Rule 1: nothing changes until we know we are talking to the right person: the customer must have spoken,
         # and the model must declare they confirmed (once is enough: after that the stage is past VERIFY).
         if name in WRITE_TOOLS and self.stage == "VERIFY":
@@ -220,18 +320,24 @@ class Toolbox:
         # escalated its own malformed tool call on the opening turn.)
         if name == "escalate" and not self.customer_spoke:
             return {"ok": False, "error": "the customer has not spoken yet; greet them first"}
-        # Rule 5: a driver note only makes sense once a delivery is booked or the address is fixed.
+        # Rule 5: a driver note only makes sense once a delivery is booked, the address fixed or the payment settled.
         # (Found in the paid eval: a note saying "arranging redelivery" before anything was agreed.)
-        if name == "notify_driver" and not any(
-            e.name in ("reschedule", "update_address") and e.result.get("ok") for e in self.events
-        ):
+        if name == "notify_driver" and not any(e.name in SETTLES and e.result.get("ok") for e in self.events):
             return {"ok": False, "error": "nothing is booked or fixed yet; tell the driver after that"}
         return None
 
     def _advance_after(self, name: str) -> None:
         """Stages follow what actually happened, so the model needs no extra round trip to report progress."""
         # Not update_address or mark_refused: after an address fix the customer may still pick a slot.
-        after = {"get_slots": "RESOLVE", "reschedule": "UPDATE"}
+        after = {
+            "get_slots": "RESOLVE",
+            "get_doctor_slots": "RESOLVE",
+            "reschedule": "UPDATE",
+            "move_appointment": "UPDATE",
+            "confirm_cod": "UPDATE",
+            "send_payment_link": "UPDATE",
+            "confirm_appointment": "UPDATE",
+        }
         stage = after.get(name)
         if (
             stage
@@ -247,6 +353,6 @@ class Toolbox:
         if STAGES.index(stage) < STAGES.index(self.stage):
             return {"ok": False, "error": f"cannot go back from {self.stage} to {stage}"}
         if stage == "CLOSE" and not self.outcome_recorded:
-            return {"ok": False, "error": "nothing is booked, fixed, refused or escalated yet; resolve or escalate"}
+            return {"ok": False, "error": "nothing is settled, refused or escalated yet; resolve or escalate"}
         self.stage = stage
         return {"ok": True, "stage": stage}

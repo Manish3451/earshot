@@ -29,17 +29,17 @@ from typing import Any, Protocol
 
 from app.core.llm import LLMResult
 from app.dms.tools import DMS
+from app.rescue.cases import Case, case_for
 from app.rescue.toolbox import WRITE_TOOLS, Toolbox, ToolEvent
 
 MAX_STEPS = 6  # think→tools rounds per turn; a loop that long means the model is stuck
 MAX_TURNS = 12  # customer turns per call before a human takes over
 OPENING = "[call connected: the customer picked up and said 'Hello?']"
-BRAND = "Earshot Delivery"
 # The greeting is always the same, so code says it: no model round trip (0.5-1.6 s measured), the same wording on
-# every call (the agent is a woman: "बोल रही हूँ"), and Devanagari, which Maya 2 reads best.
+# every call (the agent is a woman: "बोल रही हूँ"), and Devanagari, which Maya 2 reads best. {brand}: the case's.
 GREETING = {
-    "en": "Hello, this is Earshot Delivery calling. Am I speaking with {first}?",
-    "hi": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात {first} जी से हो रही है?",
+    "en": "Hello, this is {brand} calling. Am I speaking with {first}?",
+    "hi": "नमस्ते, मैं {brand} से बोल रही हूँ। क्या मेरी बात {first} जी से हो रही है?",
 }
 # Said at once when the model's first reply is a tool that changes something and has no words: the customer hears
 # something while the model waits for the tool and writes its answer (~0.6 s), instead of silence.
@@ -59,7 +59,9 @@ REASON = {
     "phone_unreachable": "the driver could not reach the customer by phone",
 }
 
-SYSTEM = """You are a phone agent for {brand}, calling a customer whose delivery failed today. You are SPEAKING on a
+# The prompt = fixed rules (here) + the case (cases.py). For the failed-delivery case this is, word for word, the
+# prompt the paid evals were run with (tests/test_cases.py checks it).
+HEAD = """You are a phone agent for {brand}, {purpose}. You are SPEAKING on a
 phone call: 1 or 2 short sentences per reply, no lists, no markdown, no emoji. Start every reply with a short
 first sentence of 3 to 6 words: the voice starts as soon as it is written. Vary it ("अच्छा, समझ गई।", "हाँ, बिल्कुल।",
 "ओह, अच्छा।", "ठीक है, देखती हूँ।"); never begin with "जी", never begin two replies the same way. Say the customer's
@@ -71,31 +73,23 @@ Speak {language}; if the customer switches language, switch with them. You are a
 
 Today is {today} ({weekday}). Slots exist only for the next 3 days.
 
-Shipment (loaded before the call; do not read all of it out):
+{record_title} (loaded before the call; do not read all of it out):
 {facts}
 
-Free delivery slots for this pincode (refreshed before every reply; id: day, time):
+{slots_title} (refreshed before every reply; id: day, time):
 {slots}
 
 Stage so far: {stage}. Code moves it when tools run, so it can lag behind the conversation: if the customer already
 confirmed who they are, do not ask again. The call goes VERIFY → EXPLAIN → DIAGNOSE → RESOLVE →
 CONFIRM → UPDATE → CLOSE, and you move on just by talking: no tool is needed to change stage.
-- VERIFY: greet and confirm you are speaking to {name}. Share NO order details before they confirm. If it is
-  someone else, apologise and escalate with reason wrong_person.
-- Once they confirm, carry straight on in the same reply: say briefly why the delivery failed and ask what they want.
-- RESOLVE: offer at most 3 slots from the free slots above (no need to call get_slots), or take a corrected
-  address with a landmark (update_address), or record a refusal (mark_refused). For a COD order, check they will
-  pay at the door.
-- CONFIRM: get a clear yes to ONE exact slot before calling reschedule. If you offered one exact slot and the
-  customer said yes, that IS the confirmation: book it now, don't ask again.
-- UPDATE: after booking, pass any delivery instruction to the driver with notify_driver.
-- CLOSE: say a short thank-you, and call set_stage CLOSE.
+"""
+RULES = """
 Tools that change things need customer_confirmed_identity=true: set it only if the person said they are {name}.
-Escalate (dispute, anger, a request beyond 3 days, repeated confusion) with a summary a human can act on, then tell
+Escalate ({escalate_when}) with a summary a human can act on, then tell
 the customer a person from the team will call them back.
 Never invent slots, prices or policies; use the tools. If a tool returns ok=false, read its error and adapt.
-Your words are spoken the moment you write them. Tools that CHANGE things (reschedule, update_address,
-mark_refused, notify_driver, escalate): call them FIRST and speak after the result; never say something is booked,
+Your words are spoken the moment you write them. Tools that CHANGE things ({writes}):
+call them FIRST and speak after the result; never say something is booked,
 updated or sent before it returned ok=true. After tool results, if you already said everything, reply with no words."""
 
 
@@ -138,19 +132,27 @@ class TurnResult:
 @dataclass
 class RescueCall:
     dms: DMS
-    awb: str
+    awb: str  # the record to call about: a shipment's AWB, or an appointment id
     brain: Brain
     today: date = field(default_factory=date.today)
+    case: Case | None = None  # None: from the record (a failed delivery, or the clinic for an appointment)
     call_id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     messages: list[dict[str, Any]] = field(default_factory=list)
     scratch: dict[str, Any] = field(default_factory=dict)  # per-call notes for a rule-based brain
     turns: int = 0
 
     def __post_init__(self) -> None:
-        loaded = self.dms.get_shipment(self.awb)  # pre-fetch: the agent knows the case before "Hello?"
+        if self.case is None:
+            self.case = case_for(None, self.awb)
+        appointment = self.case.kind == "appointment"
+        # pre-fetch: the agent knows the case before "Hello?"
+        loaded = self.dms.get_appointment(self.awb) if appointment else self.dms.get_shipment(self.awb)
         if not loaded["ok"]:
             raise ValueError(loaded["error"])
-        self.toolbox = Toolbox(self.dms, loaded["shipment"], self.call_id)
+        if self.awb not in self.case.refs:
+            raise ValueError(f"{self.awb} is not a {self.case.title.lower()} record")
+        record = loaded["appointment" if appointment else "shipment"]
+        self.toolbox = Toolbox(self.dms, record, self.call_id, allowed=self.case.tools)
         self._turn_start = 0
 
     # ---- what the brain can look at -----------------------------------------------
@@ -177,37 +179,79 @@ class RescueCall:
         """Tool calls made so far in the current turn."""
         return self.toolbox.events[self._turn_start :]
 
+    @property
+    def brand(self) -> str:
+        assert self.case is not None
+        return self.case.brand["en" if self.shipment["language"] == "en" else "hi"]
+
     def system_prompt(self) -> str:
-        s = self.shipment
-        facts = {
-            "awb": s["awb"],
-            "customer": s["customer_name"],
-            "address": s["address"],
-            "landmark": s["landmark"],
-            "pincode": s["pincode"],
-            "payment": f"cash on delivery, {s['cod_amount']} rupees" if s["cod_amount"] else "prepaid",
-            "why it failed": REASON.get(s["failure_reason"], s["failure_reason"]),
-            "driver": s["driver_name"],
-            "status": s["status"],
-        }
-        return SYSTEM.format(
-            brand=BRAND,
+        assert self.case is not None
+        s, case = self.shipment, self.case
+        if case.kind == "appointment":
+            facts: dict[str, Any] = {
+                "appointment": s["id"],
+                "patient": s["customer_name"],
+                "clinic": s["clinic"],
+                "doctor": s["doctor"],
+                "when": f"{s['day']} ({date.fromisoformat(s['day']).strftime('%A')}), {s['hour']}:00",
+                "status": s["status"],
+            }
+            record_title, slots_title = "Appointment", f"Free hours with {s['doctor']}"
+        else:
+            facts = {
+                "awb": s["awb"],
+                "customer": s["customer_name"],
+                "address": s["address"],
+                "landmark": s["landmark"],
+                "pincode": s["pincode"],
+                "payment": f"cash on delivery, {s['cod_amount']} rupees" if s["cod_amount"] else "prepaid",
+                "why it failed": REASON.get(s["failure_reason"], s["failure_reason"]),
+                "driver": s["driver_name"],
+                "status": s["status"],
+            }
+            if s["failure_reason"] is None:  # not a failed delivery: say when it IS coming instead
+                del facts["why it failed"]
+                facts["booked delivery"] = self._booked()
+            record_title, slots_title = "Shipment", "Free delivery slots for this pincode"
+        writes = [t for t in case.tools if t in WRITE_TOOLS] + ["escalate"]
+        head = HEAD.format(
+            brand=case.brand["en"],
+            purpose=case.purpose,
             language=LANGUAGE.get(s["language"], LANGUAGE["en"]),
             today=self.today.isoformat(),
             weekday=self.today.strftime("%A"),
+            record_title=record_title,
             facts=json.dumps(facts, ensure_ascii=False, indent=1),
-            stage=self.stage,
-            name=s["customer_name"],
+            slots_title=slots_title,
             slots=self._free_slots(),
+            stage=self.stage,
         )
+        steps = case.steps.format(name=s["customer_name"])
+        rules = RULES.format(name=s["customer_name"], escalate_when=case.escalate_when, writes=", ".join(writes))
+        return head + steps + rules
+
+    def _booked(self) -> str | None:
+        slot = self.dms.conn.execute(
+            "SELECT day, start_hr, end_hr FROM slots WHERE id = ?", (self.shipment["slot_id"],)
+        ).fetchone()
+        if slot is None:
+            return None
+        day = date.fromisoformat(slot["day"])
+        return f"{slot['day']} ({day.strftime('%A')}), {slot['start_hr']}-{slot['end_hr']}"
 
     def _free_slots(self) -> str:
         """The next 3 days' free slots, read fresh from the delivery system before every reply. Giving them up front
         saves the model a get_slots round trip (~0.6 s of silence on the line). A slot that fills up meanwhile is
         still safe: reschedule re-checks, and the database refuses overbooking."""
+        assert self.case is not None
         lines = []
         for offset in (1, 2, 3):
             day = self.today + timedelta(days=offset)
+            if self.case.kind == "appointment":
+                got = self.dms.get_doctor_slots(self.shipment["doctor"], day.isoformat())
+                for slot in got.get("slots", []):
+                    lines.append(f"{slot['id']}: {day.isoformat()} ({day.strftime('%A')}), {slot['hour']}:00")
+                continue
             got = self.dms.get_slots(self.shipment["pincode"], day.isoformat())
             for slot in got.get("slots", []):
                 lines.append(
@@ -242,7 +286,7 @@ class RescueCall:
         self.messages.append({"role": "user", "content": customer_text if customer_text else OPENING})
         lang = "en" if self.shipment["language"] == "en" else "hi"
         if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
-            greeting = GREETING[lang].format(first=self.shipment["customer_name"].split()[0])
+            greeting = GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0])
             self.messages.append({"role": "assistant", "content": greeting})
             if on_say is not None:
                 await on_say(greeting)

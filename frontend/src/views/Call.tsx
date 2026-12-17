@@ -2,12 +2,13 @@
 // on the right. All call logic lives in lib/useLiveCall.ts; this file only draws it.
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { useLiveCall, type Line, type State } from "../lib/useLiveCall";
+import { useLiveCall, type CaseInfo, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
-type ShipmentRow = { awb: string; customer_name: string; failure_reason: string };
+// GET /api/rescue/cases: the 4 jobs the agent can do, each with its demo records (backend/app/rescue/cases.py)
+type CaseRow = CaseInfo & { records: { ref: string; name: string; line: string }[] };
 
 const MODES: Record<State | "you", [string, string, string]> = {
-  idle: ["Agent", "Ready to call", "Pick a failed delivery and start. Use headphones: the microphone stays on for the whole call."],
+  idle: ["Agent", "Ready to call", "Pick a case and a record, then start. Use headphones: the microphone stays on for the whole call."],
   connecting: ["Calling", "Ringing…", "Opening the line and the microphone"],
   listening: ["Your turn", "Listening…", "Talk like on a phone call. The agent answers when you pause."],
   you: ["Your turn", "Hearing you…", "Keep going: the agent waits until you finish."],
@@ -17,14 +18,25 @@ const MODES: Record<State | "you", [string, string, string]> = {
   ended: ["Call", "Call ended", "The result is saved: see Past calls."],
 };
 const ORB: Record<string, string> = { you: "is-listening", listening: "is-listening", thinking: "is-thinking", hearing: "is-thinking", speaking: "is-speaking", connecting: "is-connecting" };
-const REASON: Record<string, string> = { customer_unavailable: "nobody home", address_unclear: "address unclear", refused: "refused at the door" };
+const REASON: Record<string, string> = {
+  customer_unavailable: "nobody home",
+  address_unclear: "address unclear",
+  cod_refused: "COD not paid",
+  phone_unreachable: "phone unreachable",
+};
+const TONE: Record<string, string> = { success: "border-success/55 bg-success/10", error: "border-error/55 bg-error/10", accent: "border-accent/55 bg-accent/10" };
 const LANG: Record<string, string> = { hinglish: "Hinglish", hi: "Hindi", en: "English" };
 const STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"];
 const hr = (h: number) => `${h % 12 || 12}${h < 12 ? " am" : " pm"}`;
+const detail = (r: Shipment) =>
+  r.doctor
+    ? `${r.doctor} · ${r.day}, ${hr(r.hour ?? 0)} · Prefers ${LANG[r.language] ?? r.language}`
+    : `${r.failure_reason ? `Reason: ${REASON[r.failure_reason] ?? r.failure_reason}` : "Out for delivery"} · Prefers ${LANG[r.language] ?? r.language}${r.cod_amount ? ` · COD ₹${r.cod_amount.toLocaleString("en-IN")}` : ""}`;
 
 export default function Call() {
   const c = useLiveCall();
-  const [shipments, setShipments] = useState<ShipmentRow[]>([]);
+  const [cases, setCases] = useState<CaseRow[]>([]);
+  const [caseId, setCaseId] = useState("failed_delivery");
   const [awb, setAwb] = useState("AWB1001");
   const [voiceUp, setVoiceUp] = useState<boolean | null>(null);
   const [timingsOn, setTimingsOn] = useState(false);
@@ -32,7 +44,7 @@ export default function Call() {
   const [gpuStopping, setGpuStopping] = useState(false);
 
   useEffect(() => {
-    api<ShipmentRow[]>("/api/rescue/shipments").then(setShipments, () => setShipments([]));
+    api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
     api<{ ok: boolean }>("/api/rescue/speech").then((r) => setVoiceUp(r.ok), () => setVoiceUp(false));
     api<{ switch: boolean; auto_stop_minutes: number }>("/api/gpu").then(setGpu, () => setGpu(null));
   }, []);
@@ -52,33 +64,26 @@ export default function Call() {
   const mode = c.youTalking && live ? "you" : c.state;
   const [kicker, label, hint] = MODES[mode];
   const at = STAGES.indexOf(c.stage);
-  const slot = c.dms?.shipment.slot;
-  const status = c.dms?.shipment.status ?? "FAILED_ATTEMPT";
-  const fix = c.tools.reschedule
-    ? { done: true, label: slot ? `Booked: ${slot.day}, ${hr(slot.start_hr)}–${hr(slot.end_hr)}` : "Booked", tool: "reschedule" }
-    : c.tools.update_address
-      ? { done: true, label: "Address fixed", tool: "update_address" }
-      : c.tools.mark_refused
-        ? { done: true, label: "Refusal noted", tool: "mark_refused" }
-        : { done: false, label: "Rebook or fix the address", tool: "reschedule" };
-  const steps = [
-    { done: at > 0 || Object.keys(c.tools).length > 0, label: "Identity verified", tool: "verify" },
-    { done: !!c.tools.get_slots || at >= 3 || fix.done, label: "Slots offered", tool: "get_slots" },
-    fix,
-    { done: !!c.tools.notify_driver, label: "Driver notified", tool: "notify_driver" },
-    { done: at === 6 || c.state === "ended", label: "Call closed", tool: "close" },
-  ];
+  const picked = cases.find((x) => x.id === caseId);
+  const info = c.caseInfo ?? picked;
+  const steps = (info?.steps ?? []).map(({ label, tools }) => ({
+    label,
+    tool: tools[0],
+    done: tools.some((t) =>
+      t === "verify" ? at > 0 || Object.keys(c.tools).length > 0 : t === "close" ? at === 6 || c.state === "ended" : !!c.tools[t],
+    ),
+  }));
   const active = live && (c.state === "thinking" || c.state === "speaking") ? steps.findIndex((s) => !s.done) : -1;
-  const outcome =
-    status === "RESCHEDULED"
-      ? ["Rescued", slot ? `Rebooked for ${slot.day}, ${hr(slot.start_hr)}–${hr(slot.end_hr)}.` : "Rebooked.", "border-success/55 bg-success/10"]
-      : status === "REFUSED"
-        ? ["Refused", "The customer does not want the parcel. It goes back.", "border-error/55 bg-error/10"]
-        : status === "ESCALATED"
-          ? ["Handed to a person", "The team will call the customer back.", "border-accent/55 bg-accent/10"]
-          : c.state === "ended"
-            ? ["Ended early", "No booking made. A follow-up call is needed.", "border-rule-2 bg-paper-2"]
-            : ["In progress", "The outcome appears here when the call has one.", "border-rule bg-paper-2"];
+  const o = c.dms?.outcome;
+  const outcome = o
+    ? [o.title, o.text, TONE[o.tone]]
+    : c.state === "ended"
+      ? ["Ended early", "Nothing was settled. A follow-up call is needed.", "border-rule-2 bg-paper-2"]
+      : ["In progress", "The outcome appears here when the call has one.", "border-rule bg-paper-2"];
+  const chooseCase = (id: string) => {
+    setCaseId(id);
+    setAwb(cases.find((x) => x.id === id)?.records[0]?.ref ?? "");
+  };
   const shown = c.lines.slice(-6);
 
   return (
@@ -120,7 +125,7 @@ export default function Call() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => (live ? c.hangUp() : c.call(awb))}
+              onClick={() => (live ? c.hangUp() : c.call(awb, caseId))}
               className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-5.5 text-base font-semibold text-accent-ink ${live ? "bg-error" : "bg-accent"}`}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -128,13 +133,24 @@ export default function Call() {
               </svg>
               {live ? "Hang up" : c.state === "ended" ? "Call again" : "Start call"}
             </button>
+            <label className="sr-only" htmlFor="call-case">
+              case
+            </label>
+            <select id="call-case" className="field min-h-11" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={live}>
+              {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
             <label className="sr-only" htmlFor="call-awb">
-              failed delivery
+              record
             </label>
             <select id="call-awb" className="field min-h-11" value={awb} onChange={(e) => setAwb(e.target.value)} disabled={live}>
-              {(shipments.length ? shipments : [{ awb: "AWB1001", customer_name: "Rahul Verma", failure_reason: "customer_unavailable" }]).map((s) => (
-                <option key={s.awb} value={s.awb}>
-                  {s.awb} · {s.customer_name} · {REASON[s.failure_reason] ?? s.failure_reason}
+              {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
+                <option key={r.ref} value={r.ref}>
+                  {r.ref} · {r.name}
+                  {r.line ? ` · ${r.line}` : ""}
                 </option>
               ))}
             </select>
@@ -176,18 +192,16 @@ export default function Call() {
         )}
       </section>
 
-      <aside aria-label="Shipment" className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
+      <aside aria-label="Record" className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
         <div className="flex flex-col gap-3.5 rounded-[14px] border border-rule bg-paper-2 p-5.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[13px] text-muted">{c.shipment?.awb ?? awb}</span>
-            <span className="rounded-full bg-error/15 px-2.5 py-1 text-xs text-error">Delivery failed</span>
+            <span className="font-mono text-[13px] text-muted">{c.shipment?.awb ?? c.shipment?.id ?? awb}</span>
+            <span className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{info?.title ?? "Failed delivery"}</span>
           </div>
           <div>
-            <div className="text-[22px] font-medium">{c.shipment?.customer_name ?? shipments.find((s) => s.awb === awb)?.customer_name ?? "—"}</div>
+            <div className="text-[22px] font-medium">{c.shipment?.customer_name ?? picked?.records.find((r) => r.ref === awb)?.name ?? "—"}</div>
             <div className="mt-1 text-sm leading-normal text-ink-2">
-              {c.shipment
-                ? `Reason: ${REASON[c.shipment.failure_reason] ?? c.shipment.failure_reason} · Prefers ${LANG[c.shipment.language] ?? c.shipment.language}${c.shipment.cod_amount ? ` · COD ₹${c.shipment.cod_amount}` : ""}`
-                : "Start the call to load the order."}
+              {c.shipment ? detail(c.shipment) : (picked?.blurb ?? "Start the call to load the record.")}
             </div>
           </div>
         </div>

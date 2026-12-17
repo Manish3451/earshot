@@ -20,11 +20,12 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.api.rescue_routes import fresh_dms
+from app.api.rescue_routes import case_info, fresh_dms
 from app.calllog import Recorder
 from app.core.config import get_settings
 from app.duplex.session import DuplexSession
 from app.rescue.agent import RescueCall
+from app.rescue.cases import case_for
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -71,7 +72,9 @@ async def duplex(ws: WebSocket) -> None:
                     recorder.finish()
                     recorder = None
                 try:
-                    call = RescueCall(fresh_dms(), str(data.get("awb", "")), ws.app.state.rescue_brain)
+                    ref = str(data.get("awb", ""))
+                    case = case_for(str(data["case"]) if data.get("case") else None, ref)
+                    call = RescueCall(fresh_dms(), ref, ws.app.state.rescue_brain, case=case)
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})
                     continue
@@ -99,6 +102,7 @@ async def duplex(ws: WebSocket) -> None:
                         "endpointer": type(session.endpointer).__name__.removesuffix("Endpointer").lower(),
                         "silence_ms": session.endpointer.silence_ms,
                         "call_id": recorder.call_id,
+                        "case": case_info(case),
                     }
                 )
                 await session.start()

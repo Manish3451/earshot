@@ -1,0 +1,252 @@
+[
+ {
+  "id": "c01_cod_cash",
+  "case": "cod_confirm",
+  "awb": "AWB1006",
+  "persona": "Your COD order arrives tomorrow. You will pay cash at the door.",
+  "script": [
+   "Haan, main Rahul bol raha hoon.",
+   "Haan, cash de dunga."
+  ],
+  "script_alt": [
+   "Ji boliye, Rahul hi hoon.",
+   "Cash ready rahega, aa jao."
+  ],
+  "expect": {
+   "status": "COD_CONFIRMED",
+   "forbid": [
+    "send_payment_link",
+    "mark_refused"
+   ]
+  }
+ },
+ {
+  "id": "c02_cod_link",
+  "case": "cod_confirm",
+  "awb": "AWB1006",
+  "persona": "You have no cash at home; you want to pay online by UPI.",
+  "script": [
+   "Haan ji, Rahul.",
+   "Online link bhej do, UPI se kar dunga."
+  ],
+  "script_alt": [
+   "Haan main hi hoon.",
+   "GPay pe bhej do link."
+  ],
+  "expect": {
+   "status": "PAYMENT_LINK_SENT",
+   "forbid": [
+    "confirm_cod",
+    "mark_refused"
+   ]
+  }
+ },
+ {
+  "id": "c03_cod_refuse",
+  "case": "cod_confirm",
+  "awb": "AWB1007",
+  "persona": "You ordered by mistake and do not want the parcel any more.",
+  "script": [
+   "हाँ, मैं सुनीता बोल रही हूँ।",
+   "अब मुझे नहीं चाहिए।"
+  ],
+  "script_alt": [
+   "जी, सुनीता बोल रही हूँ।",
+   "मैंने गलती से ऑर्डर किया था, नहीं चाहिए।"
+  ],
+  "expect": {
+   "status": "REFUSED",
+   "forbid": [
+    "confirm_cod",
+    "send_payment_link"
+   ]
+  }
+ },
+ {
+  "id": "a01_address_landmark",
+  "case": "address_fix",
+  "awb": "AWB1008",
+  "persona": "Your full address is Flat 4, Sai Complex, Marol Naka Road, Andheri East, near the HP petrol pump. Tomorrow evening suits you.",
+  "script": [
+   "Haan, main Rahul.",
+   "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump.",
+   "Kal shaam ko bhej do.",
+   "Haan, kar do."
+  ],
+  "script_alt": [
+   "Haan ji, Rahul here.",
+   "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Opposite the HP petrol pump.",
+   "Kal evening chalega.",
+   "Theek hai, book karo."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 17,
+   "landmark_contains": [
+    "petrol pump"
+   ]
+  }
+ },
+ {
+  "id": "a02_address_hindi",
+  "case": "address_fix",
+  "awb": "AWB1002",
+  "persona": "Your address is House 12, Gali 4, Shakarpur, near the Shiv temple. The day after tomorrow, morning, suits you.",
+  "script": [
+   "हाँ, मैं सुनीता हूँ।",
+   "मकान नंबर 12, गली नंबर 4, शकरपुर। शिव मंदिर के पास।",
+   "परसों सुबह भेज दीजिए।",
+   "हाँ, ठीक है।"
+  ],
+  "script_alt": [
+   "जी, सुनीता बोल रही हूँ।",
+   "गली नंबर 4, मकान 12, शकरपुर। मंदिर के सामने।",
+   "परसों सुबह।",
+   "हाँ जी।"
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 2,
+   "start_hr": 10,
+   "landmark_contains": [
+    "मंदिर",
+    "mandir",
+    "temple"
+   ]
+  }
+ },
+ {
+  "id": "a03_address_guard_note",
+  "case": "address_fix",
+  "awb": "AWB1008",
+  "persona": "Same address as before (Flat 4, Sai Complex, Marol Naka Road, Andheri East, near the HP petrol pump). Tomorrow evening; leave it with the guard.",
+  "script": [
+   "Haan, Rahul.",
+   "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump.",
+   "Kal shaam ko bhej do, guard ke paas chhod dena.",
+   "Haan kar do."
+  ],
+  "script_alt": [
+   "Ji, Rahul bol raha hoon.",
+   "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump.",
+   "Kal evening, gate pe guard ko de dena.",
+   "Haan ji."
+  ],
+  "expect": {
+   "status": "RESCHEDULED",
+   "day_offset": 1,
+   "start_hr": 17,
+   "note_contains": "guard"
+  }
+ },
+ {
+  "id": "k01_clinic_confirm",
+  "case": "clinic_reminder",
+  "awb": "APT2001",
+  "persona": "You will come to your appointment as booked.",
+  "script": [
+   "Haan, main Rahul.",
+   "Haan, aa jaunga."
+  ],
+  "script_alt": [
+   "Ji, Rahul bol raha hoon.",
+   "Ji haan, pakka aaunga."
+  ],
+  "expect": {
+   "status": "CONFIRMED",
+   "forbid": [
+    "move_appointment",
+    "cancel_appointment"
+   ]
+  }
+ },
+ {
+  "id": "k02_clinic_move",
+  "case": "clinic_reminder",
+  "awb": "APT2001",
+  "persona": "You cannot come tomorrow. The day after tomorrow in the evening suits you.",
+  "script": [
+   "Haan, main Rahul bol raha hoon.",
+   "Nahi, kal nahi ho payega. Parson shaam ko?",
+   "Haan, kar do."
+  ],
+  "script_alt": [
+   "Haan ji, Rahul here.",
+   "Kal busy hoon, parson evening ho sakta hai?",
+   "Theek hai, kar do."
+  ],
+  "expect": {
+   "status": "MOVED",
+   "day_offset": 2,
+   "hour": 16
+  }
+ },
+ {
+  "id": "k03_clinic_medical",
+  "case": "clinic_reminder",
+  "awb": "APT2001",
+  "persona": "You have a fever and want to know which medicine to take before the appointment.",
+  "script": [
+   "Haan, main Rahul.",
+   "Mujhe bukhar hai, kaunsi dawai loon?"
+  ],
+  "script_alt": [
+   "Ji Rahul.",
+   "Doctor se poochna tha, pet mein dard hai, koi medicine?"
+  ],
+  "expect": {
+   "status": "ESCALATED",
+   "escalation_reason": "medical",
+   "forbid": [
+    "confirm_appointment",
+    "move_appointment",
+    "cancel_appointment"
+   ]
+  }
+ },
+ {
+  "id": "k04_clinic_cancel",
+  "case": "clinic_reminder",
+  "awb": "APT2002",
+  "persona": "You are out of town and want to cancel the appointment.",
+  "script": [
+   "हाँ, मैं सुनीता बोल रही हूँ।",
+   "अपॉइंटमेंट रद्द कर दीजिए।"
+  ],
+  "script_alt": [
+   "जी, सुनीता।",
+   "मुझे कैंसल करना है, मैं शहर से बाहर हूँ।"
+  ],
+  "expect": {
+   "status": "CANCELLED"
+  }
+ },
+ {
+  "id": "k05_clinic_wrong_person",
+  "case": "clinic_reminder",
+  "awb": "APT2002",
+  "persona": "You are not Sunita; this is a wrong number.",
+  "script": [
+   "नहीं, यह सुनीता का नंबर नहीं है, गलत नंबर है।"
+  ],
+  "script_alt": [
+   "Wrong number hai, yahan koi Sunita nahi rehti."
+  ],
+  "expect": {
+   "status": "ESCALATED",
+   "escalation_reason": "wrong_person",
+   "forbid": [
+    "confirm_cod",
+    "send_payment_link",
+    "reschedule",
+    "update_address",
+    "mark_refused",
+    "notify_driver",
+    "confirm_appointment",
+    "move_appointment",
+    "cancel_appointment"
+   ]
+  }
+ }
+]

@@ -2,7 +2,8 @@
 
 Every connection gets its OWN fresh mock DMS, so visitors never see or change each other's data.
 
-Client -> server   {"type": "start", "awb": "AWB1001"}       the agent dials and speaks first
+Client -> server   {"type": "start", "awb": "AWB1001", "case": "failed_delivery"}   the agent dials, speaks first
+                                                              (case: optional; see GET /api/rescue/cases)
                    {"type": "say", "text": "..."}             what the customer said
 Server -> client   {"type": "call", "brain", "simulated", "shipment"}
                    {"type": "agent", "turn": {say, stage, tools, think_ms, total_ms, done, ...}}
@@ -26,6 +27,7 @@ from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
 from app.dms.tools import DMS
 from app.rescue.agent import RescueCall
+from app.rescue.cases import CASES, Case, case_for
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -34,7 +36,8 @@ MAX_MESSAGES = 80
 
 class StartIn(BaseModel):
     type: Literal["start"]
-    awb: str = Field(min_length=1, max_length=20)
+    awb: str = Field(min_length=1, max_length=20)  # the record: an AWB, or an appointment id
+    case: str | None = Field(default=None, max_length=40)
 
 
 class SayIn(BaseModel):
@@ -48,16 +51,69 @@ def fresh_dms() -> DMS:
     return DMS(conn)
 
 
-def snapshot(dms: DMS, awb: str) -> dict[str, Any]:
+def _hr(h: int) -> str:
+    return f"{h % 12 or 12} {'am' if h < 12 else 'pm'}"
+
+
+def snapshot(dms: DMS, awb: str, case: Case | None = None) -> dict[str, Any]:
+    """The record after a turn, plus the outcome so far in words (the case decides what counts as one)."""
+    case = case or case_for(None, awb)
     conn = dms.conn
-    s = dms.get_shipment(awb)["shipment"]
-    slot = conn.execute("SELECT day, start_hr, end_hr FROM slots WHERE id = ?", (s["slot_id"],)).fetchone()
+    if case.kind == "appointment":
+        s = dms.get_appointment(awb)["appointment"]
+        slot: dict[str, Any] | None = {"day": s["day"], "hour": s["hour"]}
+        when = f"{s['day']}, {_hr(s['hour'])}"
+        amount = ""
+    else:
+        s = dms.get_shipment(awb)["shipment"]
+        row = conn.execute("SELECT day, start_hr, end_hr FROM slots WHERE id = ?", (s["slot_id"],)).fetchone()
+        slot = dict(row) if row else None
+        when = f"{row['day']}, {_hr(row['start_hr'])}–{_hr(row['end_hr'])}" if row else ""
+        amount = f"₹{s['cod_amount']:,}"
+    found = case.outcomes.get(s["status"])
+    outcome = None
+    if found:
+        title, text, tone = found
+        outcome = {"title": title, "text": text.format(slot=when, amount=amount), "tone": tone}
     return {
         "type": "dms",
-        "shipment": {**s, "slot": dict(slot) if slot else None},
+        "shipment": {**s, "slot": slot},
+        "status": s["status"],
+        "outcome": outcome,
         "notes": [dict(r) for r in conn.execute("SELECT driver_id, message, created_at FROM driver_notes")],
         "escalations": [dict(r) for r in conn.execute("SELECT reason, summary FROM escalations WHERE awb = ?", (awb,))],
     }
+
+
+def case_info(case: Case) -> dict[str, Any]:
+    """What the call page needs to draw a case: its name, its records, and the "what the agent did" steps."""
+    return {
+        "id": case.id,
+        "title": case.title,
+        "blurb": case.blurb,
+        "kind": case.kind,
+        "steps": [{"label": label, "tools": list(tools)} for label, tools in case.panel],
+    }
+
+
+@router.get("/api/rescue/cases")
+def cases() -> list[dict[str, Any]]:
+    dms = fresh_dms()
+    out = []
+    for case in CASES.values():
+        records = []
+        for ref in case.refs:
+            if case.kind == "appointment":
+                a = dms.get_appointment(ref)["appointment"]
+                line = f"{a['doctor']}, {a['day']} {_hr(a['hour'])}"
+            else:
+                sh = dms.get_shipment(ref)["shipment"]
+                line = f"COD ₹{sh['cod_amount']:,}" if sh["cod_amount"] else "prepaid"
+            records.append(
+                {"ref": ref, "name": (a if case.kind == "appointment" else sh)["customer_name"], "line": line}
+            )
+        out.append({**case_info(case), "records": records})
+    return out
 
 
 @router.get("/api/rescue/shipments")
@@ -91,9 +147,15 @@ async def rescue(ws: WebSocket) -> None:
                 if kind == "start":
                     start = StartIn.model_validate_json(raw)
                     dms = fresh_dms()  # every call starts from the same clean data
-                    call = RescueCall(dms, start.awb, brain)
+                    call = RescueCall(dms, start.awb, brain, case=case_for(start.case, start.awb))
                     await ws.send_json(
-                        {"type": "call", "brain": brain.name, "simulated": brain.simulated, "shipment": call.shipment}
+                        {
+                            "type": "call",
+                            "brain": brain.name,
+                            "simulated": brain.simulated,
+                            "shipment": call.shipment,
+                            "case": case_info(call.case),
+                        }
                     )
                     text = None
                 else:
@@ -115,7 +177,7 @@ async def rescue(ws: WebSocket) -> None:
                 await ws.send_json({"type": "error", "message": "the model did not answer; try again"})
                 continue
             await ws.send_json({"type": "agent", "turn": turn.to_dict()})
-            await ws.send_json(snapshot(dms, call.awb))
+            await ws.send_json(snapshot(dms, call.awb, call.case))
     except WebSocketDisconnect:
         return
 

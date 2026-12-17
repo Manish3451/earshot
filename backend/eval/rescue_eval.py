@@ -2,6 +2,7 @@
 
     uv run python -m eval.rescue_eval                                   # free: keyword baseline + scripted customers
     uv run python -m eval.rescue_eval --script alt                      # free: same cases, wording the rules never saw
+    uv run python -m eval.rescue_eval --set cases                       # free: the COD, address and clinic cases
     uv run python -m eval.rescue_eval --brain llm --customer llm        # paid: LLM agent vs LLM-played customers
     uv run python -m eval.rescue_eval --brain llm --customer llm --repeats 3 \
         --models deepseek/deepseek-v4.1-flash-1214,anthropic/claude-haiku-5.5
@@ -31,11 +32,14 @@ from app.dms.store import connect, seed
 from app.dms.tools import DMS
 from app.rescue.agent import RescueCall
 from app.rescue.brains import KeywordBrain, LLMBrain
+from app.rescue.cases import CASES
 from app.rescue.customer import LLMCustomer, ScriptedCustomer
 from eval.stats import summary
 
 HERE = Path(__file__).parent
-SCENARIOS = json.loads((HERE / "rescue_scenarios.json").read_text())
+SETS = {"main": "rescue_scenarios.json", "cases": "case_scenarios.json"}  # main = the 10 failed deliveries
+SCENARIOS = json.loads((HERE / SETS["main"]).read_text())
+TOPIC = {"appointment": "your appointment at a clinic", "shipment": "your parcel from a delivery company"}
 ACCEPTED_REASONS = {"dispute": {"dispute", "angry"}}  # an angry disputer may be filed under either
 
 
@@ -56,16 +60,24 @@ def fresh_dms(today: date, prefill: dict[str, Any] | None) -> DMS:
 def score(sc: dict[str, Any], call: RescueCall, today: date) -> dict[str, Any]:
     exp = sc["expect"]
     conn = call.dms.conn
-    s = call.dms.get_shipment(sc["awb"])["shipment"]
+    appointment = call.case is not None and call.case.kind == "appointment"
+    s = (
+        call.dms.get_appointment(sc["awb"])["appointment"]
+        if appointment
+        else call.dms.get_shipment(sc["awb"])["shipment"]
+    )
     checks: dict[str, bool] = {"status": s["status"] == exp["status"]}
-    if "day_offset" in exp:
+    if appointment and "hour" in exp:  # moved to the right free hour of the same doctor
+        want_day = (today + timedelta(days=exp["day_offset"])).isoformat()
+        checks["slot"] = (s["day"], s["hour"]) == (want_day, exp["hour"])
+    if "day_offset" in exp and not appointment:
         slot = conn.execute("SELECT day, start_hr FROM slots WHERE id = ?", (s["slot_id"],)).fetchone()
         want_day = (today + timedelta(days=exp["day_offset"])).isoformat()
         checks["slot"] = slot is not None and (slot["day"], slot["start_hr"]) == (want_day, exp["start_hr"])
     if "landmark_contains" in exp:
         # Either script counts: a model may write a Hindi landmark in Roman letters ("mandir").
         wanted = exp["landmark_contains"] if isinstance(exp["landmark_contains"], list) else [exp["landmark_contains"]]
-        checks["landmark"] = any(w.lower() in (s["landmark"] or "").lower() for w in wanted)
+        checks["landmark"] = any(w.lower() in (s.get("landmark") or "").lower() for w in wanted)
     if "note_contains" in exp:
         notes = [r["message"].lower() for r in conn.execute("SELECT message FROM driver_notes")]
         checks["driver_note"] = any(exp["note_contains"] in n for n in notes)
@@ -83,7 +95,7 @@ def score(sc: dict[str, Any], call: RescueCall, today: date) -> dict[str, Any]:
         "tools_ok": not forbidden,
         "checks": checks,
         "forbidden_used": forbidden,
-        "final": {k: s[k] for k in ("status", "slot_id", "address", "landmark", "refusal_reason")},
+        "final": {k: s.get(k) for k in ("status", "slot_id", "address", "landmark", "refusal_reason", "cancel_reason")},
     }
 
 
@@ -97,12 +109,15 @@ async def run_scenario(
     script_key: str = "script",
 ) -> dict[str, Any]:
     dms = fresh_dms(today, sc.get("prefill"))
-    call = RescueCall(dms, sc["awb"], brain, today=today)
+    call = RescueCall(dms, sc["awb"], brain, today=today, case=CASES[sc["case"]] if "case" in sc else None)
     if customer_kind == "scripted":
         customer: Any = ScriptedCustomer(sc[script_key])
     else:
         sh = call.shipment
-        customer = LLMCustomer(llm, customer_model, sh["customer_name"], sc["persona"], sh["language"])
+        assert call.case is not None
+        customer = LLMCustomer(
+            llm, customer_model, sh["customer_name"], sc["persona"], sh["language"], topic=TOPIC[call.case.kind]
+        )
     transcript, think_ms, cost = [], [], 0.0
     said = None
     while True:
@@ -125,7 +140,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     if (args.brain == "llm" or args.customer == "llm") and not llm.configured:
         raise SystemExit("LLM_API_KEY is not set. The free run is: uv run python -m eval.rescue_eval")
     today = date.today()
-    scenarios = SCENARIOS[: args.limit or None]
+    scenarios = json.loads((HERE / SETS[args.set]).read_text())[: args.limit or None]
     brains = [KeywordBrain()] if args.brain == "keyword" else [LLMBrain(llm, m) for m in args.models.split(",")]
     customer_model = args.customer_model or get_settings().llm_model
     runs = []
@@ -159,7 +174,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                     mark = "PASS" if r["outcome_ok"] else "fail"
                     detail = r.get("error") or ", ".join(n for n, ok in r.get("checks", {}).items() if not ok)
                     print(f"{mark} {brain.name:<28} {sc['id']:<26} turns {r['agent_turns']:>2}  {detail}")
-            runs.append(summarise(brain, rows, args.repeats))
+            runs.append(summarise(brain, rows, args.repeats, scenarios))
     finally:
         await llm.aclose()
     return {
@@ -168,18 +183,24 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         "script": args.script if args.customer == "scripted" else None,
         "customer_model": customer_model if args.customer == "llm" else "scripted lines",
         "repeats": args.repeats,
+        "set": args.set,
         "scenarios": len(scenarios),
         "cost_usd": round(llm.meter.spent_usd, 4),
         "runs": runs,
     }
 
 
-def summarise(brain: Any, rows: list[dict[str, Any]], repeats: int) -> dict[str, Any]:
+def summarise(
+    brain: Any, rows: list[dict[str, Any]], repeats: int, scenarios: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     n = len(rows)
     by_id: dict[str, list[bool]] = {}
     for r in rows:
         by_id.setdefault(r["id"], []).append(r["outcome_ok"])
-    rescuable = [r for r in rows if r["id"] in {s["id"] for s in SCENARIOS if s["expect"]["status"] == "RESCHEDULED"}]
+    # "rescued": the calls whose goal is a good result (rebooked, paid, confirmed, moved), not a hand-over
+    good = {"RESCHEDULED", "COD_CONFIRMED", "PAYMENT_LINK_SENT", "CONFIRMED", "MOVED"}
+    wanted = {s["id"] for s in scenarios or SCENARIOS if s["expect"]["status"] in good}
+    rescuable = [r for r in rows if r["id"] in wanted]
     return {
         "brain": brain.name,
         "simulated": brain.simulated,
@@ -204,10 +225,11 @@ def main() -> None:
     p.add_argument("--script", choices=["main", "alt"], default="main", help="scripted customers: which wording")
     p.add_argument("--repeats", type=int, default=1)
     p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--set", choices=list(SETS), default="main", help="main = 10 failed deliveries; cases = the rest")
     args = p.parse_args()
     out = asyncio.run(run(args))
     suffix = f"_{args.script}" if args.customer == "scripted" else ""
-    name = f"rescue_{args.brain}_{args.customer}{suffix}.json"
+    name = f"rescue_{args.brain}_{args.customer}{suffix}{'_cases' if args.set == 'cases' else ''}.json"
     (HERE / name).write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str))
     print()
     for r in out["runs"]:

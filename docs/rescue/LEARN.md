@@ -444,3 +444,27 @@ after:  [s1] [s2 s3]        s1 starts at once; s2+s3 flow as one sentence group
 3. *Streaming decides what is usable live*: Parler and Chatterbox sounded different, but made the whole reply before playing.
 - Read: the Indic Parler-TTS model card (AI4Bharat, Hugging Face) and the Chatterbox README (Resemble AI).
 - Check yourself: why does `_gather()` stop waiting when less than 0.5 s of audio is left?
+
+## Milestone: four call cases
+
+**What changed, and where**
+- `backend/app/rescue/cases.py` (new): a `Case` = purpose, steps, allowed tools, demo records, the panel's steps, outcomes.
+- `backend/app/rescue/agent.py`: the prompt = `HEAD` (fixed rules) + `case.steps` + `RULES`.
+- `backend/app/rescue/toolbox.py`: 6 new tools; Rule 0 (only the case's tools); Rule 5 now accepts a settled payment.
+- `backend/app/dms/`: clinic tables (`doctor_slots`, `appointments`), 2 COD orders, 1 more unclear address.
+- `backend/app/rescue/brains.py`: the free keyword brain handles COD and the clinic.
+- `frontend/src/views/Call.tsx`: case + record pickers; the right-hand panel comes from the case.
+
+```
+ pick a case ─► RescueCall(case) ─► prompt: fixed rules + case steps
+                      │              tools: only the case's (the model never sees the others)
+                      └► toolbox: the same guards for every case (identity lock, no promise before ok=true)
+```
+
+**Learn this**
+1. *Configuration over code*: a new job is mostly data (a Case), not a new agent.
+2. *Least privilege for AI tools*: each case only sees its own tools, and the toolbox refuses the rest (Rule 0).
+3. *Refactor with a golden check*: the old prompt was saved first and compared after, so the paid eval results still apply.
+4. *Domain safety*: the clinic case never gives medical advice; it escalates, and points to 112 in an emergency.
+- Read: Anthropic, "Building effective agents" (the routing and tool-design parts); OpenAI docs, "Function calling" (how tool lists shape what a model does).
+- Check yourself: why is "the model was never shown reschedule" not enough on its own, so Rule 0 exists too? What would break if `confirm_cod` trusted the amount the model sent?

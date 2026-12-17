@@ -29,15 +29,26 @@ class ScriptedCustomer:
 class LLMCustomer:
     simulated = False
 
-    PROMPT = """You are {name}, an Indian customer answering a phone call from a delivery company about your parcel.
+    PROMPT = """You are {name}, an Indian customer answering a phone call about {topic}.
 Your situation and goal: {persona}
 Speak like a real person on the phone: 1 or 2 short sentences, mostly in {language}. Don't volunteer everything
 at once; answer what you are asked, and push for your goal. Never mention that you are an AI or that this is a test.
 When the agent has confirmed what will happen, or says goodbye, reply with exactly: [END]"""
 
-    def __init__(self, llm: LLMClient, model: str, name: str, persona: str, language: str, max_turns: int = 8):
+    def __init__(
+        self,
+        llm: LLMClient,
+        model: str,
+        name: str,
+        persona: str,
+        language: str,
+        max_turns: int = 8,
+        topic: str = "your parcel from a delivery company",
+    ):
         self.llm, self.model, self.max_turns = llm, model, max_turns
-        self.system = self.PROMPT.format(name=name, persona=persona, language=LANG.get(language, LANG["en"]))
+        self.system = self.PROMPT.format(
+            name=name, topic=topic, persona=persona, language=LANG.get(language, LANG["en"])
+        )
         self.history: list[dict[str, Any]] = []  # from the CUSTOMER's point of view: the agent is "user"
         self.turns = 0
 
