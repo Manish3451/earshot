@@ -242,3 +242,22 @@ each model plugs in through an adapter that `.env` picks.
 - **Look at the slow tail, not just the median:** 2 of 10 turns waited ~4 s on the model provider.
 
 **Check yourself:** why does the filler only help ~0.2 s at the median when a trip to the model is ~0.6 s? (Hint: when does the filler start?)
+
+## Milestone: better voice (Block B)
+
+**What changed, and where**
+- `backend/app/rescue/agent.py`: the prompt asked for "Roman script" Hinglish. Maya 2 guesses the language from the script, so Latin text sounded flat and English. It now asks for Devanagari, with feminine forms.
+- `backend/app/voice/speakable.py`: cleans each sentence before it is spoken (markdown, emoji, dashes, "AWB1001" → "A W B 1 0 0 1").
+- `backend/app/duplex/session.py`: says "जी।" the moment you stop talking, while STT and the AI work. People call this a *backchannel*.
+- `speech/speech/speed.py`: speaks 1.25x faster without raising the pitch (WSOLA). It is a *wrapper adapter*: it wraps any Voice, so a future voice model gets the speed-up for free.
+
+```
+Maya 2 ──PCM──► Stretcher (30 ms slices, cut far apart, laid down close, cross-faded) ──► 1.25x, same pitch
+```
+
+**Learn this**
+1. *Script decides the accent*: multilingual TTS models pick the language from the characters.
+2. *Backchannel*: a tiny "हाँ/जी" hides latency. Callers judge speed by the first sound, not the full answer.
+3. *Time-stretch vs resample*: playing samples faster raises the pitch. OLA/WSOLA keeps the pitch by reusing slices.
+- Paper: Verhelst & Roelands, "An overlap-add technique based on waveform similarity (WSOLA) for high quality time-scale modification of speech", ICASSP 1993 (read the abstract and the figure of the overlapping frames).
+- Check yourself: why does the instant "जी।" not count as the agent's "answer" in `first_audio_ms`? What happens to pitch if you just set the sample rate to 30 kHz?

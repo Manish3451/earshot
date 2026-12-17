@@ -159,3 +159,16 @@ Read honestly:
 - The middle turn is unchanged within noise. Its first sentence is short ("Theek hai Rahul ji."), so the early cut has nothing to cut, and warm connections did not show up in the median.
 - The filler saves ~0.2 s at the median. It plays only after the model's FIRST reply arrives, and that reply (a tool call) took 1.3–4.1 s.
 - **The slow tail is the model provider:** in 2 of 10 booking turns DeepSeek's first reply took 3.8–4.1 s. Next to try: OpenRouter's latency-based provider routing, and an instant "जी।" acknowledgement as soon as the customer stops (it would cover that first reply too).
+
+### 7i. Better voice + instant "जी।" (2026-12-17, RTX 4090 pod, DeepSeek, 2 scripted calls, $0.0009)
+
+Measured from the moment the customer stops talking (includes the 400 ms silence window):
+
+| | turn 1 (reschedule ask) | turn 2 (booking) |
+|---|---|---|
+| "जी।" starts playing | ~0.40 s | ~0.40 s |
+| real answer starts | 0.84 / 0.88 s | 1.29 / 1.31 s |
+
+- Replies now come in Devanagari with feminine forms ("बोल रही हूँ"), so Maya 2 speaks with Hindi prosody.
+- Voice: Nivedita at 1.25x (WSOLA, pitch kept), chosen by the user's listening test.
+- Plus ~300 ms of network each way to the US pod, not in these numbers.
