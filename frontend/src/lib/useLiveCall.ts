@@ -96,10 +96,14 @@ export function useLiveCall() {
     try {
       player.current = new Player();
       await player.current.resume();
-      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/duplex`);
+      const code = localStorage.getItem("token"); // a WebSocket cannot send headers: the access code rides in the URL
+      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/duplex${code ? `?code=${encodeURIComponent(code)}` : ""}`);
       sock.binaryType = "arraybuffer";
       sock.onmessage = onMessage;
-      sock.onclose = () => setState((s) => (s === "ended" ? s : "idle"));
+      sock.onclose = (ev) => {
+        if (ev.code === 4401 || ev.code === 1006) setError((e) => e ?? (ev.code === 4401 ? "Access code needed: open the app from the launcher link." : null));
+        setState((s) => (s === "ended" ? s : "idle"));
+      };
       await new Promise<void>((ok, fail) => {
         sock.onopen = () => ok();
         sock.onerror = () => fail(new Error("could not connect to the server"));

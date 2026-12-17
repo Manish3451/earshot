@@ -23,3 +23,15 @@ jobs:
         with: { node-version: "24" }
       - run: npm ci
       - run: npm run build
+
+  launcher:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install uv==0.12.22
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q

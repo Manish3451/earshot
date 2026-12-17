@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earshot Rescue: start</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --paper: oklch(12.5% 0.027 290); --paper-2: oklch(16% 0.03 290); --rule: oklch(27% 0.034 290);
+          --rule-2: oklch(36% 0.04 292); --ink: oklch(96% 0.01 300); --ink-2: oklch(85% 0.017 298); --muted: oklch(69% 0.026 295);
+          --accent: oklch(80% 0.15 62); --accent-ink: oklch(14% 0.028 290); --live: oklch(80% 0.13 155); --error: oklch(72% 0.15 27); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--paper); color: var(--ink);
+         font: 16px/1.5 "Geist", system-ui, sans-serif; }
+  main { width: min(520px, 100%); background: var(--paper-2); border: 1px solid var(--rule); border-radius: 14px; padding: 32px; }
+  h1 { margin: 0; font: 400 40px/1.1 "Instrument Serif", Georgia, serif; letter-spacing: -0.015em; }
+  p { color: var(--ink-2); }
+  .muted { color: var(--muted); font-size: 14px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 20px 0 6px; }
+  input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--rule-2); background: var(--paper);
+          color: var(--ink); font: inherit; }
+  button { margin-top: 16px; width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+           font: 600 17px "Geist", sans-serif; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ol { list-style: none; padding: 0; margin: 24px 0 0; }
+  li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--rule); color: var(--muted); }
+  li:last-child { border: 0; }
+  .dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--rule-2); flex: none; }
+  li.now { color: var(--accent); } li.now .dot { border: 2px solid var(--accent); animation: pulse 1s ease-out infinite; }
+  li.done { color: var(--ink); } li.done .dot { background: var(--live); border-color: var(--live); }
+  .time { margin-left: auto; font: 13px "Geist Mono", monospace; color: var(--muted); }
+  .error { color: var(--error); font-size: 14px; min-height: 21px; margin: 12px 0 0; }
+  @keyframes pulse { 0% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1.15); opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { li.now .dot { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Earshot Rescue</h1>
+  <p>A Hindi voice agent that calls customers about missed deliveries. It runs on a GPU that sleeps when nobody uses it.</p>
+
+  <form id="form">
+    <label for="code">Access code</label>
+    <input id="code" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">Start GPU</button>
+  </form>
+
+  <section id="warm" hidden aria-live="polite">
+    <ol>
+      <li data-phase="stopped"><span class="dot"></span>Waking the GPU machine</li>
+      <li data-phase="booting"><span class="dot"></span>Starting the server</li>
+      <li data-phase="loading"><span class="dot"></span>Loading the voice and hearing models</li>
+      <li data-phase="ready"><span class="dot"></span>Ready: opening the app</li>
+    </ol>
+    <p class="muted">Usually 1–3 minutes from cold. <span id="clock" class="time"></span></p>
+    <p class="muted">The GPU turns itself off 15 minutes after the last call.</p>
+  </section>
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const ORDER = ["stopped", "booting", "loading", "ready"];
+  const $ = (id) => document.getElementById(id);
+  $("code").value = localStorage.getItem("earshot-code") || "";
+  let started = 0;
+
+  function show(phase) {
+    const at = ORDER.indexOf(phase);
+    document.querySelectorAll("li").forEach((li) => {
+      const i = ORDER.indexOf(li.dataset.phase);
+      li.className = i < at ? "done" : i === at ? (phase === "ready" ? "done" : "now") : "";
+    });
+  }
+
+  async function poll(code) {
+    try {
+      const r = await fetch(`/api/status?code=${encodeURIComponent(code)}`);
+      const s = await r.json();
+      if (!r.ok) throw new Error(s.detail || r.statusText);
+      show(s.phase);
+      if (s.app_url) return location.assign(s.app_url);
+    } catch (e) {
+      $("error").textContent = e.message;  // keep polling: RunPod hiccups are common while a pod boots
+    }
+    $("clock").textContent = `${Math.round((Date.now() - started) / 1000)} s`;
+    setTimeout(() => poll(code), 3000);
+  }
+
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const code = $("code").value.trim();
+    $("go").disabled = true;
+    $("error").textContent = "";
+    try {
+      const r = await fetch("/api/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+      const s = await r.json();
+      if (!r.ok) throw new Error(s.detail || r.statusText);
+      localStorage.setItem("earshot-code", code);
+      $("form").hidden = true;
+      $("warm").hidden = false;
+      started = Date.now();
+      show("stopped");
+      poll(code);
+    } catch (e) {
+      $("error").textContent = e.message;
+      $("go").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Render blueprint for the launcher only (the app itself runs on the GPU pod). Free plan: it sleeps when unused
+# and wakes in ~30 s on the first visit, which is fine for a "Start GPU" page.
+services:
+  - type: web
+    name: earshot-launcher
+    runtime: python
+    plan: free
+    rootDir: launcher
+    buildCommand: pip install uv && uv sync --no-dev
+    startCommand: uv run --no-dev uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: RUNPOD_API_KEY   # RunPod → Settings → API Keys. Set it in the Render dashboard, never in git.
+        sync: false
+      - key: RUNPOD_POD_ID
+        sync: false
+      - key: ACCESS_CODE      # the same value as ACCESS_CODE in the pod's /workspace/.app_env
+        sync: false

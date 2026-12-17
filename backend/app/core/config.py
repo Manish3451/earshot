@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # much silence. Empty = the endpointer's own default (silero 400 ms, energy 700 ms).
     # Say "जी।" the instant the customer stops talking (cached audio), while hearing and thinking run.
     instant_ack: bool = True
+    access_code: SecretStr | None = None  # public deploy: callers need this code (empty = open, for local use)
     call_log_db: str = "data/calls.db"  # every live call is saved here (":memory:" = forget on restart)
     live_words: bool = True  # show the customer's words while they speak (LIVE_WORDS=false: only at the end)
     barge_in: bool = True  # the customer can interrupt the agent (BARGE_IN=false: agent always finishes)

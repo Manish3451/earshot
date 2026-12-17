@@ -11,6 +11,7 @@ from app.api.rescue_routes import router as rescue_router
 from app.api.routes import router
 from app.calllog import CallLog
 from app.core.config import get_settings
+from app.core.gate import Activity, Gate
 from app.core.llm import LLMClient
 from app.core.web import configure, mount_frontend
 from app.duplex.endpoint import make_endpointer
@@ -36,6 +37,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Earshot", version="0.1.0", lifespan=lifespan)
 configure(app, settings)
+activity = Activity()
+code = settings.access_code.get_secret_value() if settings.access_code else ""
+app.add_middleware(Gate, code=code, activity=activity)
+
+
+@app.get("/api/activity", tags=["meta"])
+def last_activity() -> dict[str, object]:
+    """For the pod's idle_stop.sh: seconds since anyone used the app, and open live calls."""
+    return activity.snapshot()
+
+
 app.include_router(router)
 app.include_router(rescue_router)
 app.include_router(duplex_router)
