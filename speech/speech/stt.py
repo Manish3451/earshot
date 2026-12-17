@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import os
 import time
-from dataclasses import dataclass
 
 import numpy as np
 import torch
 
+from speech.ports import STT_RATE, Ears, Transcript
+
 MODEL_ID = "maya-research/maya-transcribe"
-SAMPLE_RATE = 16_000
+SAMPLE_RATE = STT_RATE
 MAX_SECONDS = 30
 
 
@@ -31,16 +32,11 @@ def pick_device() -> tuple[str, torch.dtype]:
     return "cpu", torch.float32
 
 
-@dataclass
-class Transcript:
-    text: str
-    audio_s: float  # how long the speech was
-    ms: float  # how long transcribing took
-    device: str
-
-
 class MayaTranscriber:
+    """Adapter for the Ears port: Maya Transcribe through Hugging Face transformers."""
+
     def __init__(self, model_id: str = MODEL_ID, device: str | None = None):
+        self.name = model_id
         from transformers import AutoModelForMultimodalLM, AutoProcessor
 
         self.device, self.dtype = pick_device() if device is None else (device, torch.float32)
@@ -83,6 +79,33 @@ class MayaTranscriber:
         new_ids = output_ids[:, inputs["input_ids"].shape[1] :]  # drop the prompt; keep only what it wrote
         text = self.processor.decode(new_ids, return_format="transcription_only")[0].strip()
         return Transcript(text, round(audio_s, 2), round((time.perf_counter() - start) * 1000, 1), self.device)
+
+
+class FakeEars:
+    """Adapter for the Ears port that loads nothing: always "hears" the same words. For tests and for running the
+    service with no GPU and no model download (STT_BACKEND=fake)."""
+
+    name = "fake (no model)"
+    device = "none"
+    load_s = 0.0
+    warm_s = 0.0
+
+    def __init__(self, text: str = "haan ji"):
+        self.text = text
+
+    def transcribe(self, audio: np.ndarray, style: str = "mixed", language: str = "Hindi") -> Transcript:
+        return Transcript(self.text, round(len(audio) / SAMPLE_RATE, 2), 0.0, self.device)
+
+
+# The adapter table: STT_BACKEND picks one. Add a model here (and nowhere else in the service).
+EARS = {"maya": MayaTranscriber, "fake": FakeEars}
+
+
+def make_ears() -> Ears:
+    backend = os.environ.get("STT_BACKEND", "maya")
+    if backend not in EARS:
+        raise ValueError(f"STT_BACKEND={backend!r}: choose one of {sorted(EARS)}")
+    return EARS[backend]()
 
 
 def load_wav(path: str) -> np.ndarray:

@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     rescue_model: str = "deepseek/deepseek-v4.1-flash-1214"
     # "off" = answer straight away. On a phone call, the model's hidden thinking is silence on the line.
     rescue_reasoning: str = "off"
+    # Who hears and who speaks (adapters, see app/ports.py): "service" = our speech service at SPEECH_URL,
+    # "fake" = no speech at all (hears fixed words, speaks silence). They may differ: ears from one, voice from another.
+    stt_provider: str = "service"
+    tts_provider: str = "service"
     # The speech service (speech/ folder): Maya Transcribe now, Maya 2 Native later. Your Mac now, RunPod later.
     speech_url: str = "http://localhost:8100"
     # Live call: who decides "the customer finished"? silero (neural VAD) or energy (loudness), and after how

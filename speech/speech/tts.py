@@ -4,8 +4,10 @@
                   testing: free, offline, robotic, and it makes the whole clip before returning (no streaming).
     Maya2Voice    Maya 2 Native on an NVIDIA GPU (RunPod). Streams 80 ms frames as it generates.
 
-Both produce the same thing: raw 16-bit PCM, mono, 24 kHz. So the app never knows (or cares) which one spoke.
-Pick with TTS_BACKEND=say|maya2 (and MAYA2_URL for maya2).
+    FakeVoice     silence, instantly: for tests and for running without any voice (TTS_BACKEND=fake).
+
+All are adapters for the Voice port (ports.py): raw 16-bit PCM, mono, 24 kHz. So the app never knows (or cares)
+which one spoke. Pick with TTS_BACKEND=say|maya2|fake (and MAYA2_URL, MAYA2_VOICE for maya2).
 """
 
 from __future__ import annotations
@@ -20,7 +22,9 @@ import httpx
 import numpy as np
 import soundfile as sf
 
-RATE = 24_000  # Maya 2's native rate; the stand-in is made to match it
+from speech.ports import TTS_RATE, Voice
+
+RATE = TTS_RATE  # Maya 2's native rate; the others are made to match it
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 
 
@@ -67,10 +71,23 @@ class Maya2Voice:
                     yield chunk
 
 
-def make_voice() -> MacSayVoice | Maya2Voice:
+class FakeVoice:
+    name = "fake (silence)"
+
+    async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
+        yield b"\x00\x00" * (RATE // 10)  # 100 ms of silence per sentence
+
+
+def _maya2() -> Maya2Voice:
+    return Maya2Voice(os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita"))
+
+
+# The adapter table: TTS_BACKEND picks one. Add a voice model here (and nowhere else in the service).
+VOICES = {"maya2": _maya2, "say": MacSayVoice, "fake": FakeVoice}
+
+
+def make_voice() -> Voice:
     backend = os.environ.get("TTS_BACKEND", "say")
-    if backend == "maya2":
-        return Maya2Voice(
-            os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita")
-        )
-    return MacSayVoice()
+    if backend not in VOICES:
+        raise ValueError(f"TTS_BACKEND={backend!r}: choose one of {sorted(VOICES)}")
+    return VOICES[backend]()

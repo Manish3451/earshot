@@ -29,8 +29,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from speech.stt import MAX_SECONDS, MODEL_ID, SAMPLE_RATE, MayaTranscriber
-from speech.tts import RATE as TTS_RATE
+from speech.ports import TTS_RATE
+from speech.stt import MAX_SECONDS, SAMPLE_RATE, make_ears
 from speech.tts import make_voice
 
 log = logging.getLogger("speech")
@@ -39,10 +39,11 @@ MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.stt = MayaTranscriber()  # load once (seconds), not per request
+    # Which models: STT_BACKEND and TTS_BACKEND (see ports.py). Loaded once (seconds), not per request.
+    app.state.stt = make_ears()
     app.state.voice = make_voice()
     stt = app.state.stt
-    log.warning("Maya Transcribe ready on %s (load %.1f s, warm-up %.1f s)", stt.device, stt.load_s, stt.warm_s)
+    log.warning("%s ready on %s (load %.1f s, warm-up %.1f s)", stt.name, stt.device, stt.load_s, stt.warm_s)
     yield
 
 
@@ -75,7 +76,7 @@ def decode(data: bytes) -> np.ndarray:
 @app.get("/health")
 def health(request: Request) -> dict:
     stt = request.app.state.stt
-    return {"ok": True, "stt": MODEL_ID, "tts": request.app.state.voice.name, "device": stt.device}
+    return {"ok": True, "stt": stt.name, "tts": request.app.state.voice.name, "device": stt.device}
 
 
 @app.post("/stt")

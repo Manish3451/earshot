@@ -1,6 +1,8 @@
-"""The app's side of the speech service: send an utterance, get text; send a sentence, get audio chunks.
+"""Speech adapters for the app (ports in app/ports.py; chosen in app/adapters.py).
 
-The same client talks to the service on your Mac (localhost:8100) or on a RunPod GPU: only SPEECH_URL changes.
+SpeechClient   our speech service (speech/ folder), on your Mac (localhost:8100) or a RunPod GPU: only SPEECH_URL
+               changes. Which models it runs is the service's own choice (STT_BACKEND, TTS_BACKEND).
+FakeSpeech     no service at all: always hears the same words, speaks silence. For UI work without a GPU.
 """
 
 from __future__ import annotations
@@ -8,15 +10,9 @@ from __future__ import annotations
 import io
 import wave
 from collections.abc import AsyncIterator
-from typing import Any, Protocol
+from typing import Any
 
 import httpx
-
-
-class Speech(Protocol):
-    async def stt(self, pcm16k: bytes) -> dict[str, Any]: ...
-
-    def tts(self, text: str, language: str) -> AsyncIterator[bytes]: ...
 
 
 def to_wav(pcm: bytes, rate: int = 16_000) -> bytes:
@@ -36,9 +32,17 @@ class SpeechClient:
         self.http = httpx.AsyncClient(timeout=30.0, headers=headers or {})
 
     async def stt(self, pcm16k: bytes) -> dict[str, Any]:
-        r = await self.http.post(f"{self.url}/stt", params={"style": "mixed"}, content=to_wav(pcm16k))
+        return await self.stt_file(to_wav(pcm16k))
+
+    async def stt_file(self, audio: bytes) -> dict[str, Any]:
+        r = await self.http.post(f"{self.url}/stt", params={"style": "mixed"}, content=audio)
         r.raise_for_status()
         return r.json()
+
+    async def health(self) -> dict[str, Any]:
+        r = await self.http.get(f"{self.url}/health", timeout=5.0)  # 5 s: the service may be far away (RunPod)
+        r.raise_for_status()
+        return {"ok": True, **r.json()}
 
     async def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
         async with self.http.stream("POST", f"{self.url}/tts", json={"text": text, "language": language}) as r:
@@ -49,3 +53,25 @@ class SpeechClient:
 
     async def aclose(self) -> None:
         await self.http.aclose()
+
+
+class FakeSpeech:
+    """Hears the same words every time, answers with 100 ms of silence per sentence. STT_PROVIDER=fake."""
+
+    def __init__(self, heard: str = "haan ji"):
+        self.heard = heard
+
+    async def stt(self, pcm16k: bytes) -> dict[str, Any]:
+        return {"text": self.heard, "ms": 0.0, "audio_s": round(len(pcm16k) / 2 / 16_000, 2), "device": "none"}
+
+    async def stt_file(self, audio: bytes) -> dict[str, Any]:
+        return {"text": self.heard, "ms": 0.0, "device": "none"}
+
+    async def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
+        yield b"\x00\x00" * 2_400  # 100 ms at 24 kHz
+
+    async def health(self) -> dict[str, Any]:
+        return {"ok": True, "stt": "fake (no model)", "tts": "fake (silence)", "device": "none"}
+
+    async def aclose(self) -> None:
+        return None

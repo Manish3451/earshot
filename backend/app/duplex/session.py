@@ -22,7 +22,7 @@ from typing import Any
 
 from app.core.llm import BudgetExceeded, LLMError
 from app.duplex.endpoint import Endpointer, make_endpointer
-from app.duplex.speech_client import Speech
+from app.ports import Speech
 from app.rescue.agent import RescueCall
 from app.voice.sentences import SentenceSplitter
 

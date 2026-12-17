@@ -1,0 +1,91 @@
+"""Every speech adapter must fit its port. Runs with no GPU and no model download (fake adapters)."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import sys
+
+import numpy as np
+import pytest
+import soundfile as sf
+from fastapi.testclient import TestClient
+
+from speech.ports import STT_RATE, TTS_RATE
+from speech.stt import EARS, FakeEars, make_ears
+from speech.tts import VOICES, FakeVoice, make_voice
+
+
+def collect(voice, text: str, language: str = "hi") -> bytes:
+    async def run() -> bytes:
+        return b"".join([c async for c in voice.stream(text, language)])
+
+    return asyncio.run(run())
+
+
+# ---- the contract: what ANY adapter must do (add new adapters to these lists) ------------------------
+
+LOCAL_EARS = [FakeEars()]  # MayaTranscriber needs a 1.7 GB download: checked on the GPU by the latency scripts
+LOCAL_VOICES = [FakeVoice()] + ([VOICES["say"]()] if sys.platform == "darwin" else [])
+
+
+@pytest.mark.parametrize("ears", LOCAL_EARS, ids=lambda e: e.name)
+def test_every_ears_adapter_returns_a_transcript(ears):
+    t = ears.transcribe(np.zeros(STT_RATE, dtype=np.float32))
+    assert isinstance(t.text, str) and t.audio_s == pytest.approx(1.0) and t.ms >= 0
+    assert ears.name and ears.device
+
+
+@pytest.mark.parametrize("voice", LOCAL_VOICES, ids=lambda v: v.name)
+def test_every_voice_adapter_returns_16_bit_pcm(voice):
+    pcm = collect(voice, "नमस्ते")
+    assert len(pcm) > 0 and len(pcm) % 2 == 0  # whole 16-bit samples
+    assert voice.name
+
+
+# ---- choosing an adapter with an environment variable ----------------------------------------------
+
+
+def test_the_environment_picks_the_adapter(monkeypatch):
+    monkeypatch.setenv("STT_BACKEND", "fake")
+    monkeypatch.setenv("TTS_BACKEND", "fake")
+    assert isinstance(make_ears(), FakeEars)
+    assert isinstance(make_voice(), FakeVoice)
+    assert {"maya", "fake"} <= set(EARS) and {"maya2", "say", "fake"} <= set(VOICES)
+
+
+def test_an_unknown_adapter_name_fails_loudly_at_startup(monkeypatch):
+    monkeypatch.setenv("TTS_BACKEND", "mayaa")  # a typo must not silently fall back to another voice
+    with pytest.raises(ValueError, match="maya2"):
+        make_voice()
+    monkeypatch.setenv("STT_BACKEND", "whisper")
+    with pytest.raises(ValueError, match="maya"):
+        make_ears()
+
+
+# ---- the server works the same with any adapter -------------------------------------------------------
+
+
+@pytest.fixture
+def service(monkeypatch):
+    monkeypatch.setenv("STT_BACKEND", "fake")
+    monkeypatch.setenv("TTS_BACKEND", "fake")
+    from speech.server import app
+
+    with TestClient(app) as c:
+        yield c
+
+
+def test_the_server_reports_which_models_it_runs(service):
+    h = service.get("/health").json()
+    assert h == {"ok": True, "stt": FakeEars.name, "tts": FakeVoice.name, "device": "none"}
+
+
+def test_the_server_hears_and_speaks_through_the_ports(service):
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(8_000, dtype=np.float32), 8_000, format="WAV")  # 1 s at 8 kHz: resampled to 16 kHz
+    r = service.post("/stt", content=buf.getvalue())
+    assert r.status_code == 200 and r.json()["text"] == "haan ji" and r.json()["audio_s"] == pytest.approx(1.0)
+
+    r = service.post("/tts", json={"text": "नमस्ते", "language": "hi"})
+    assert r.status_code == 200 and r.headers["x-sample-rate"] == str(TTS_RATE) and len(r.content) > 0

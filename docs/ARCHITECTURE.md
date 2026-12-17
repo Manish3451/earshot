@@ -85,3 +85,37 @@ One turn: the customer's words go into `messages`; the brain either answers (tur
 Rules enforced in code, whatever the model asks: no write before VERIFY is passed; stages only move forward; no CLOSE until something was booked, fixed, refused or escalated; the AWB, driver id and idempotency key are filled in by code, never by the model.
 
 Why plain Python and not LangGraph: one straight path with one exit, and every layer between the customer and the model adds latency. LangGraph fits the slower after-call workflow (escalation → human decision → retry tomorrow) later.
+
+## Swapping a model: ports and adapters
+
+The core (call flow, agent loop, safety rules, tools) talks only to three **ports**: Ears, Voice and Brain
+([backend/app/ports.py](../backend/app/ports.py)). Each model plugs in through an **adapter**, and `.env` picks it.
+
+```
+                 ┌──────── core: call flow · agent loop · safety rules · tools ────────┐
+                 └────┬─────────────────┬──────────────────┬──────────────────────────┘
+                     Ears              Voice              Brain
+   app adapters  service | fake    service | fake    llm (any model) | keyword
+   chosen by     STT_PROVIDER      TTS_PROVIDER      RESCUE_BRAIN, RESCUE_MODEL
+                      │                 │
+                      ▼ "service" = our speech service on the GPU, with adapters of its own:
+   service       maya | fake       maya2 | say | fake
+   chosen by     STT_BACKEND       TTS_BACKEND        (speech/speech/ports.py)
+```
+
+| To change… | Do this | Code change |
+|---|---|---|
+| The language model | `RESCUE_MODEL=<any OpenRouter model>` | none |
+| To a self-hosted LLM (vLLM, SGLang) | `LLM_BASE_URL=<its /v1 URL>`, `RESCUE_MODEL=<its name>` | none: same API |
+| The voice on our GPU (another TTS model) | a class with `name` + `stream()` in `speech/speech/tts.py`, added to `VOICES`; `TTS_BACKEND=<name>` | one class |
+| The hearing on our GPU (another STT model) | a class with `transcribe()` in `speech/speech/stt.py`, added to `EARS`; `STT_BACKEND=<name>` | one class |
+| To a hosted speech company (Sarvam, Deepgram…) | a class with the `Speech` methods in `backend/app/duplex/`, added to `SPEECH_PROVIDERS` in `backend/app/adapters.py`; `STT_PROVIDER` / `TTS_PROVIDER` | one class |
+
+Ears and voice can come from different places (`STT_PROVIDER=fake TTS_PROVIDER=service`): `MixedSpeech` joins them.
+A misspelt name stops the app at startup instead of silently using another model.
+
+**Every adapter must pass the contract tests** (`backend/tests/test_adapters.py`, `speech/tests/test_adapters.py`):
+add it to the list there. Then run the eval and the latency scripts against it. A swap is measured, not hoped.
+
+Run the whole app with no GPU and no speech models: `STT_PROVIDER=fake TTS_PROVIDER=fake` (hears "haan ji",
+speaks silence). Useful for UI work.

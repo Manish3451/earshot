@@ -22,7 +22,6 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
-from app.core.config import get_settings
 from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
 from app.dms.tools import DMS
@@ -145,13 +144,10 @@ SPEECH_DOWN = "speech service is not running: cd speech && uv run uvicorn speech
 
 
 @router.get("/api/rescue/speech")
-async def speech_status() -> dict[str, Any]:
-    """Is the speech service up? The browser uses Maya Transcribe if yes, Chrome's recognition if not."""
+async def speech_status(request: Request) -> dict[str, Any]:
+    """Is the speech side up? The browser uses Maya Transcribe if yes, Chrome's recognition if not."""
     try:
-        settings = get_settings()
-        async with httpx.AsyncClient(timeout=5.0, headers=settings.speech_headers()) as client:  # 5 s: may be RunPod
-            r = await client.get(f"{settings.speech_url}/health")
-        return {"ok": r.status_code == 200, **r.json()}
+        return await request.app.state.speech.health()  # whichever adapter .env picked (app/adapters.py)
     except (httpx.HTTPError, ValueError):
         return {"ok": False, "error": SPEECH_DOWN}
 
@@ -164,11 +160,10 @@ async def speech_to_text(request: Request) -> dict[str, Any]:
         raise HTTPException(400, "send one recording (a WAV body, at most 4 MB)")
     start = time.perf_counter()
     try:
-        settings = get_settings()
-        async with httpx.AsyncClient(timeout=30.0, headers=settings.speech_headers()) as client:
-            r = await client.post(f"{settings.speech_url}/stt", params={"style": "mixed"}, content=data)
-    except httpx.HTTPError as e:
+        heard = await request.app.state.speech.stt_file(data)
+    except httpx.HTTPStatusError as e:  # the service answered, with an error (bad audio, wrong token...)
+        detail = e.response.json().get("detail", "speech service error") if e.response.content else str(e)
+        raise HTTPException(e.response.status_code, detail) from e
+    except httpx.HTTPError as e:  # no answer at all
         raise HTTPException(503, SPEECH_DOWN) from e
-    if r.status_code != 200:
-        raise HTTPException(r.status_code, r.json().get("detail", "speech service error"))
-    return {**r.json(), "round_trip_ms": round((time.perf_counter() - start) * 1000, 1)}
+    return {**heard, "round_trip_ms": round((time.perf_counter() - start) * 1000, 1)}
