@@ -206,3 +206,14 @@ Tests: 129 backend, including talking over the agent, BARGE_IN=false, a cough no
 | 4.90 s | final: "हाँ जी मैं राहुल बोल रहा हूँ कल शाम को भेज दीजिए" |
 
 The answer was not slowed: STT finished 31 ms after the silence window (7j: 0.1–20 ms) and first audio came at 0.42 s. One call only.
+
+### 7m. Smart turn (2026-12-17)
+
+**Audio model, Pipecat Smart Turn v3.2** (published: Hindi 90.1% accuracy on their test set). Our check, `speech/scripts/turn_check.py`, 13 clips × (whole, cut at 60%, cut at 40%), 200 ms of trailing silence: **12 / 39** as expected, ~20 ms per call on a Mac CPU. Most clips are synthetic (Maya 2) agent lines of several sentences, so a "cut" clip can end on a real full stop: this test is weak, not a verdict. Kept OFF (`TURN_BACKEND=off`) until checked on real recordings with natural pauses.
+
+**Text rule, on** (`SMART_TURN=true`): the early transcript ending on a joining word, postposition or filler ("और", "कि", "के", "उम्म") holds the turn up to 1.2 s. Real-voice clip with a 0.3 s mid-sentence pause, on the pod:
+
+| version | result |
+|---|---|
+| first try (could also END early when the words looked finished) | **split into 2 turns** at "…बोल रहा हूँ" |
+| fixed (may only WAIT longer, never answer before 400 ms) | **1 turn**, whole sentence; waited 416 ms, answer 0.45 s later |

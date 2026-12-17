@@ -360,3 +360,23 @@ launcher ─code─► RunPod: resume ─► boot.sh ─► Maya 2 ─► speech
 3. *Defense in depth*: code on the launcher, code on the app, a spend cap on the server, a lockout on guesses.
 - Read: RunPod docs, "Pods: storage" (container disk vs volume vs network volume) and "Manage Pods" (stop vs terminate).
 - Check yourself: why is `/api/activity` left open while `/api/calls` needs the code? What keeps `idle_stop.sh` from stopping the pod in the middle of a call?
+
+## Milestone: GPU switch + smart turn
+
+**What changed, and where**
+- `backend/app/api/gpu_routes.py`: `GET /api/gpu`, `POST /api/gpu/stop` (runs `runpodctl stop pod`; only with `GPU_SWITCH=true`, because a stop wipes a pod without a network volume). The call page shows "Turn off GPU now"; the launcher has "Stop GPU" (`podStop`).
+- `backend/app/duplex/turn.py`: `sounds_unfinished(text)`: a Hindi sentence rarely ends on "और / कि / के / उम्म".
+- `backend/app/duplex/endpoint.py`: `hold()`, `release()`, `end_now()`, `max_silence_ms`. `session.py` `_judge()`: at 200 ms, the early transcript decides.
+- `speech/speech/turn.py`: the Pipecat Smart Turn v3.2 adapter (off) and `scripts/turn_check.py`.
+
+```
+200 ms quiet ─► early transcript ─► "…और"? ─ yes ─► hold (up to 1.2 s)
+                                            └ no  ─► the usual 400 ms
+```
+
+**Learn this**
+1. *Acoustic vs semantic turn detection*: the voice falling (sound) vs the sentence being complete (words). The best systems use both.
+2. *A rule may only make things safer*: our text rule can only wait longer. Answering sooner needs a model you have measured on your own users.
+3. *Test sets decide what you learn*: synthetic, multi-sentence clips made the audio model look broken; that says more about the clips than the model.
+- Read: Daily blog, "Announcing Smart Turn v3, with CPU inference in just 12ms"; LiveKit docs, "Turn detection" (their transformer turn detector).
+- Check yourself: why does "कल" alone NOT hold the turn? What would go wrong if `release()` ended the turn at 260 ms?
