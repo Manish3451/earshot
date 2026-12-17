@@ -196,3 +196,13 @@ Real answer start, after the 400 ms silence window (the instant "जी।" stil
 | end of speech + 0.38 s | normal answer to what the customer said |
 
 Tests: 129 backend, including talking over the agent, BARGE_IN=false, a cough not interrupting, and the history keeping a tool call with its result. Not yet tested with a real person and speakers (echo): use headphones for the first live tries.
+
+### 7l. Live words (2026-12-17, pod, 1 real-time customer turn)
+
+| time since the customer started | screen |
+|---|---|
+| 1.52 s | live: "हाँ जी" |
+| 2.37 s | live: "हाँ जी मैं rahul बोल रहा हूँ" |
+| 4.90 s | final: "हाँ जी मैं राहुल बोल रहा हूँ कल शाम को भेज दीजिए" |
+
+The answer was not slowed: STT finished 31 ms after the silence window (7j: 0.1–20 ms) and first audio came at 0.42 s. One call only.

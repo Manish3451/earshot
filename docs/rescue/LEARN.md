@@ -299,3 +299,15 @@ history afterwards:  "नमस्ते, मैं अर्थशॉट डि
 3. *Echo*: the agent's own voice from speakers can trigger barge-in. Browsers cancel echo (AEC), but headphones are the safe first test.
 - Read: LiveKit Agents docs, "Turn detection and interruptions"; Pipecat docs on interruptions (`allow_interruptions`).
 - Check yourself: why does `heard` subtract PLAYBACK_MARGIN_S? What would go wrong if we cancelled `self.thinking` too?
+
+## Milestone: live words
+
+**What changed, and where**
+- `backend/app/duplex/endpoint.py`: `so_far()` gives the utterance up to now; `quiet_ms` says if we are in a pause.
+- `backend/app/duplex/session.py`: `_live()` re-transcribes the audio so far every 0.7 s and sends `partial`. It skips pauses, skips while the agent talks, and runs one at a time, so the real transcript is never kept waiting.
+- `frontend/src/views/Live.tsx`: a dashed grey "you (live…)" bubble, replaced by the final line.
+
+**Learn this**
+1. *Partial vs final transcripts*: streaming STT products send both. Partials can change ("rahul" → "राहुल"); only the final one is acted on.
+2. *We fake streaming*: Maya Transcribe is not a streaming model, so we re-run it on growing audio. True streaming models (e.g. AI4Bharat IndicConformer in streaming mode, Deepgram, Sarvam streaming) keep state and only process new audio. That is part of the STT shoot-out.
+- Check yourself: why must a live result check `utterance == self.utterance` before it is shown?
