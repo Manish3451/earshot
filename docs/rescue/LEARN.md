@@ -403,3 +403,26 @@ launcher ─code─► RunPod: resume ─► boot.sh ─► Maya 2 ─► speech
 3. *Only undo what is safe to undo*: a reply that already changed the world (a tool call) is kept.
 - Read: the Pipecat docs on "interruptions" and the LiveKit Agents docs on "turn detection and interruptions".
 - Check yourself: why must nothing of the answer be heard before we take it back? Why does a test that sends 2.4 s of audio in one message fail (hint: `MAX_FRAME_BYTES`)?
+
+## Milestone: listening speed, less "जी", office sound
+
+**What changed, and where**
+- `backend/app/core/config.py`: `live_words` off by default (it shared the GPU with the transcript that ends the turn).
+- `backend/app/duplex/session.py`: `JUDGE_LIMIT_MS = 700`; `_timed_stt()` puts `early_stt_took_ms` in every turn's timings; `ACK` rotates.
+- `backend/app/duplex/speech_client.py`: `tidy()`: the stray "l" becomes "।".
+- `backend/app/duplex/turn.py`: only "के/की/का" among postpositions hold the turn longest.
+- `backend/app/rescue/agent.py`: openers vary, never "जी", name only now and then, punctuation for tone.
+- `frontend/src/lib/duplexAudio.ts`: `Ambience` (office sound from filtered noise); the button is on the call page.
+
+```
+before:  you stop ─ 200 ms ─► early STT ┐ (queued behind live words: 625 ms)
+                                         └─► judge ─► answer at 704-1216 ms
+after:   you stop ─ 200 ms ─► early STT (261 ms) ─► judge ─► answer at 448 ms
+```
+
+**Learn this**
+1. *One GPU is a shared queue*: a "free" background feature (live words) slowed the critical path (ending the turn).
+2. *Measure the stage, not just the total*: `early_stt_took_ms` showed where the time went.
+3. *Your prompt's examples get copied*: one example opener ("जी राहुल जी।") became every opener.
+- Read: Pipecat docs on "Smart Turn" and Deepgram's docs on "endpointing" (how streaming STT tells you a turn ended).
+- Check yourself: why does live words slow the turn even though it runs "in the background"? Why is "पे" unsure but "के" unfinished?

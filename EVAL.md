@@ -232,3 +232,16 @@ The answer was not slowed: STT finished 31 ms after the silence window (7j: 0.1�
 | barge-in needs 0.5 s of speech (was 0.3 s): fewer cut-offs from short noises | endpointer test: 0.4 s burst does not confirm |
 
 Tests: 161 backend. Echo is not fixed in code: use headphones.
+
+### 7o. Listening speed and "जी" (2026-12-17, pod, keyword brain: no model cost)
+
+Speech-to-text alone on the pod: 240 ms for a 3.7 s clip; 510–870 ms when 3 run at once. Real calls had turns that waited the whole 1.2 s, because live-words transcriptions slowed the one that decides the turn.
+
+Two real clips streamed at real-time speed into a second copy of the app (same GPU, same speech service):
+
+| clip | before | after |
+|---|---|---|
+| "हाँ जी मैं राहुल बोल रहा हूँ कल शाम को भेज दीजिए" | waited 704 ms (early transcript 625 ms) | **448 ms** (early transcript 261 ms) |
+| "…दे देना living gate पे" | 1216 ms ("पे" counted as unfinished) | **800 ms** ("unsure") |
+
+Changes: live words off by default; the judge waits at most 0.7 s for its transcript; "को/में/से/पे/पर/तक" are "unsure", not "unfinished"; the transcriber's stray "l" (for "।") becomes a full stop again. "जी": the prompt no longer tells the model to start with "जी राहुल जी।", and the quick acknowledgement rotates अच्छा → हम्म → जी. The prompt change is not measured yet (it needs paid model calls). Two clips only.

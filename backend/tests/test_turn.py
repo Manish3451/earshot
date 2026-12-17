@@ -85,6 +85,8 @@ def test_release_never_ends_a_turn_before_the_normal_silence():
         ("मैं राहुल बोल रहा हूँ", "finished"),
         ("कल", "finished"),
         ("हाँ sir बिल्कुल", "finished"),
+        ("शाम को बैजना और god को दे देना living gate पे", "unsure"),  # pod test: a whole sentence, ends on "पे"
+        ("राहुल के", "unfinished"),
         ("नहीं चाहिए।", "finished"),
     ],
 )

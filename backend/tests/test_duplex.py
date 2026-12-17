@@ -381,9 +381,12 @@ class CountingSpeech(FakeSpeech):
         return {"text": f"{len(pcm16k) // 32_000 * 100} ms of words", "ms": 5.0}
 
 
-def test_words_appear_while_the_customer_is_still_talking(client):
+def test_words_appear_while_the_customer_is_still_talking(client, monkeypatch):
     import time
 
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "live_words", True)  # off by default: it slows the end of every turn
     app.state.speech = CountingSpeech([])
     with client.websocket_connect("/ws/duplex") as ws:
         ws.send_json({"type": "start", "awb": "AWB1001"})

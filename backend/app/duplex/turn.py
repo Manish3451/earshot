@@ -1,11 +1,11 @@
 """Smart turn (text version): how long to wait in this pause, judged from the customer's words so far.
 
-    "कल शाम को और"       ends on a joining word  → 1.2 s   (more is surely coming)
+    "कल शाम को और"       ends on a joining word  → 1.2 s   (more is surely coming; also के/की/का, fillers)
     "hello आप कौन"        ends mid-sentence       → 0.8 s   (found in real calls: people pause after any word)
     "हाँ, कर दीजिए"        sounds finished         → 0.4 s   (a verb ending, हाँ/नहीं/जी, or a 1-2 word answer)
     "कल"                 a short answer          → 0.4 s   (a one-word reply to "कब भेजें?" is complete)
 
-A Hindi sentence rarely ends on a joining word, a postposition or a filler (those wait longest), and usually ends
+A Hindi sentence rarely ends on a joining word, "के/की/का" or a filler (those wait longest), and usually ends
 on a verb ("है", "दीजिए") or a yes/no word (those answer at once). Anything else is "unsure".
 The words come from the early transcript (started at 200 ms of silence), so this costs no extra model call.
 An audio model (Pipecat Smart Turn, speech/speech/turn.py) can join later, once it is checked on real recordings.
@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import re
 
-JOINERS = "और या कि तो लेकिन पर मगर क्योंकि कयोंकि जैसे मतलब यानी फिर अगर जब ताकि वरना बल्कि".split()
-POSTPOSITIONS = "के की का को में से पे तक वाला वाली वाले लिए बाद पहले साथ".split()
+JOINERS = "और या कि तो लेकिन मगर क्योंकि कयोंकि जैसे मतलब यानी फिर अगर जब ताकि वरना बल्कि".split()
+# Only "के / की / का" here: "को, में, से, पे, पर, तक…" often END a spoken sentence ("दे देना gate पे": pod test,
+# 2026-12-17, waited 1.2 s). Those now count as "unsure" (0.8 s): not FINAL, not HOLD.
+POSTPOSITIONS = "के की का".split()
 FILLERS = "उम्म उम अं हम्म हम्मम एम ऊं".split()
 ENGLISH = "and or but because so that the to of with if when like um uh umm hmm".split()
-ROMAN = "aur ya ki to toh lekin par magar kyunki kyonki jaise matlab yaani phir agar jab ke ka ko mein se tak".split()
+ROMAN = "aur ya ki to toh lekin magar kyunki kyonki jaise matlab yaani phir agar jab ke ka".split()
 HOLD = set(JOINERS + POSTPOSITIONS + FILLERS + ENGLISH + ROMAN)
 WORD = re.compile(r"[\wऀ-ॿ]+")
 

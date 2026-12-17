@@ -46,7 +46,9 @@ class Settings(BaseSettings):
     access_code: SecretStr | None = None  # public deploy: callers need this code (empty = open, for local use)
     call_log_db: str = "data/calls.db"  # every live call is saved here (":memory:" = forget on restart)
     smart_turn: bool = True  # an unfinished-sounding sentence ("…और") waits up to 1.2 s instead of 400 ms
-    live_words: bool = True  # show the customer's words while they speak (LIVE_WORDS=false: only at the end)
+    # Words on screen while the customer speaks. Off: each live transcription shares the GPU with the one that ends
+    # the turn (pod, 2026-12-17: that one took 625 ms with live words, 258 ms without). LIVE_WORDS=true turns it on.
+    live_words: bool = False
     barge_in: bool = True  # the customer can interrupt the agent (BARGE_IN=false: agent always finishes)
     endpointer: str = "silero"
     endpoint_silence_ms: int | None = None
