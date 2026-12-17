@@ -26,6 +26,7 @@ from app.duplex.endpoint import Endpointer, make_endpointer
 from app.ports import Speech
 from app.rescue.agent import RescueCall
 from app.voice.sentences import SentenceSplitter
+from app.voice.speakable import speakable
 
 log = logging.getLogger(__name__)
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
@@ -35,6 +36,9 @@ PLAYBACK_MARGIN_S = 0.25  # the browser's own buffering before sound comes out
 # replayed from memory. Keyed by speech adapter, text and language, so a new voice never replays an old one's audio.
 AUDIO_CACHE: OrderedDict[tuple[str, str, str], list[bytes]] = OrderedDict()
 AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
+# Said the instant the customer stops (from the cache: ~3 ms), while hearing and thinking still run: the caller knows
+# they were heard. It hides the wait, it does not remove it. INSTANT_ACK=false turns it off.
+ACK = {"en": "Okay.", "hi": "जी।"}
 
 
 @dataclass
@@ -57,12 +61,14 @@ class DuplexSession:
         send_json: SendJson,
         send_bytes: SendBytes,
         endpointer: Endpointer | None = None,
+        instant_ack: bool = False,
     ):
         self.call, self.speech = call, speech
         self.send_json, self.send_bytes = send_json, send_bytes
         self.endpointer = endpointer or make_endpointer()
         self.reply: asyncio.Task[None] | None = None  # the agent's current reply, if any
         self.language = call.shipment["language"]
+        self.ack = ACK["en" if self.language == "en" else "hi"] if instant_ack else None
 
     @property
     def responding(self) -> bool:
@@ -101,8 +107,11 @@ class DuplexSession:
     async def _respond(self, audio: bytes | None, heard_at: float | None) -> None:
         """heard_at = when the endpointer decided the customer had finished (after the silence window)."""
         timings: dict[str, Any] = {"endpoint_wait_ms": self.endpointer.silence_ms if audio else 0}
+        ack: asyncio.Task[None] | None = None
         try:
             text = None
+            if audio is not None and self.ack:
+                ack = asyncio.create_task(self._say_ack(heard_at, timings))  # plays while we hear and think
             if audio is not None:
                 await self.set_state("hearing")
                 stt = await self.speech.stt(audio)
@@ -127,7 +136,7 @@ class DuplexSession:
             async def on_say(piece: str) -> None:
                 emit(splitter.feed(piece))
 
-            speaker = asyncio.create_task(self._speak(queue, voice, heard_at, timings))
+            speaker = asyncio.create_task(self._speak(queue, voice, heard_at, timings, ack))
             try:
                 turn = await self.call.turn(text, on_say)
                 emit(splitter.flush())
@@ -163,11 +172,28 @@ class DuplexSession:
             await self.send_json({"type": "error", "message": f"speech service problem: {type(e).__name__}"})
             await self.set_state("listening")
 
+    async def _say_ack(self, heard_at: float | None, timings: dict[str, Any]) -> None:
+        assert self.ack is not None
+        await self.send_json({"type": "audio_start", "text": self.ack, "rate": 24_000, "ack": True})
+        async for chunk in self._audio(self.ack):
+            if heard_at is not None:
+                timings.setdefault("ack_audio_ms", ms_since(heard_at))
+            await self.send_bytes(chunk)
+        await self.send_json({"type": "audio_end", "text": self.ack, "ack": True})
+
     async def _speak(
-        self, queue: asyncio.Queue[str | None], voice: _Voice, heard_at: float | None, timings: dict[str, Any]
+        self,
+        queue: asyncio.Queue[str | None],
+        voice: _Voice,
+        heard_at: float | None,
+        timings: dict[str, Any],
+        ack: asyncio.Task[None] | None = None,
     ) -> None:
         """Speak sentences as they arrive, in order, until the None that says the reply is complete."""
         while (sentence := await queue.get()) is not None:
+            if ack is not None:
+                await ack  # the "जी।" goes out first, whole: two voices must never interleave on the line
+                ack = None
             if voice.started_at is None:
                 await self.set_state("speaking")
             await self.send_json({"type": "audio_start", "text": sentence, "rate": 24_000})
@@ -182,6 +208,7 @@ class DuplexSession:
 
     async def _audio(self, sentence: str) -> AsyncIterator[bytes]:
         """The voice for one sentence: from the cache if this short line was made before, else made now."""
+        sentence = speakable(sentence)
         key = (type(self.speech).__name__, sentence, self.language)
         if key in AUDIO_CACHE:
             AUDIO_CACHE.move_to_end(key)
@@ -189,6 +216,8 @@ class DuplexSession:
                 yield chunk
             return
         chunks: list[bytes] = []
+        if not sentence:
+            return  # only an emoji or a dash: nothing to say
         async for chunk in self.speech.tts(sentence, self.language):
             chunks.append(chunk)
             yield chunk

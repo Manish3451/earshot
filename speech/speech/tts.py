@@ -49,10 +49,11 @@ class Maya2Voice:
 
     # Nivedita: "natural conversational style, trained on English and Hindi" (Maya 2 README). Try Abhay (male),
     # or the all-language Ahana, with MAYA2_VOICE. Same voice for both languages, so the caller hears one person.
-    def __init__(self, url: str, voice: str = "Nivedita"):
+    def __init__(self, url: str, voice: str = "Nivedita", temperature: float | None = None):
         self.url = url.rstrip("/")
         self.voice = voice
-        self.name = f"Maya 2 Native ({voice})"
+        self.temperature = temperature  # None = Maya 2's own default (~0.9); higher = livelier, less steady
+        self.name = f"Maya 2 Native ({voice})" + (f", temperature {temperature}" if temperature else "")
         self.http = httpx.AsyncClient(timeout=30.0)
 
     async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
@@ -64,6 +65,8 @@ class Maya2Voice:
             "response_format": "pcm",
             "normalize": True,
         }
+        if self.temperature:
+            body["temperature"] = self.temperature
         async with self.http.stream("POST", f"{self.url}/v1/audio/speech", json=body) as r:
             r.raise_for_status()
             async for chunk in r.aiter_bytes():
@@ -79,7 +82,12 @@ class FakeVoice:
 
 
 def _maya2() -> Maya2Voice:
-    return Maya2Voice(os.environ.get("MAYA2_URL", "http://localhost:8080"), os.environ.get("MAYA2_VOICE", "Nivedita"))
+    temperature = os.environ.get("MAYA2_TEMPERATURE")
+    return Maya2Voice(
+        os.environ.get("MAYA2_URL", "http://localhost:8080"),
+        os.environ.get("MAYA2_VOICE", "Nivedita"),
+        float(temperature) if temperature else None,
+    )
 
 
 # The adapter table: TTS_BACKEND picks one. Add a voice model here (and nowhere else in the service).

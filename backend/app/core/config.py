@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     speech_url: str = "http://localhost:8100"
     # Live call: who decides "the customer finished"? silero (neural VAD) or energy (loudness), and after how
     # much silence. Empty = the endpointer's own default (silero 400 ms, energy 700 ms).
+    # Say "जी।" the instant the customer stops talking (cached audio), while hearing and thinking run.
+    instant_ack: bool = True
     endpointer: str = "silero"
     endpoint_silence_ms: int | None = None
     # Shared secret for the speech service (must match SPEECH_TOKEN on the pod). Empty = local, no token.

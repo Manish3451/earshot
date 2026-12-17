@@ -118,7 +118,15 @@ def test_a_live_call_hears_thinks_and_speaks(client):
         ws.send_bytes(utterance())
         msgs, _ = read_until(ws, "ended")
     timings = next(m for m in msgs if m["type"] == "turn_timings")["timings"]
-    assert set(timings) == {"endpoint_wait_ms", "stt_ms", "agent_ms", "first_sentence_ms", "first_audio_ms"}
+    assert set(timings) == {
+        "endpoint_wait_ms",
+        "stt_ms",
+        "agent_ms",
+        "first_sentence_ms",
+        "first_audio_ms",
+        "ack_audio_ms",
+    }
+    assert timings["ack_audio_ms"] < timings["first_audio_ms"]  # "जी।" first, the answer after
     dms = next(m for m in msgs if m["type"] == "dms")
     assert dms["shipment"]["status"] == "RESCHEDULED" and dms["shipment"]["slot"]["start_hr"] == 17
 
@@ -260,8 +268,8 @@ def test_the_voice_starts_on_the_first_sentence_while_the_ai_is_still_writing(cl
         assert len(fake.spoken) == 2 and fake.spoken[0].startswith("नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ")
         ws.send_bytes(utterance())
         msgs, audio = read_until(ws, "listening")
-    assert fake.spoken[2:] == ["जी राहुल जी, धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]
-    assert fake.spoken_at[2] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
+    assert fake.spoken[2:] == ["जी।", "जी राहुल जी, धन्यवाद।", "कल शाम पाँच से सात बजे ठीक रहेगा?"]  # ack first
+    assert fake.spoken_at[3] < brain.finished_at[0]  # sentence 1 was being spoken before the brain finished
     turn = next(m for m in msgs if m["type"] == "agent")["turn"]
     assert turn["say"].startswith("जी राहुल जी") and turn["first_text_ms"] == 1.0
 

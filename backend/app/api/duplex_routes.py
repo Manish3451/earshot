@@ -21,6 +21,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.api.rescue_routes import fresh_dms
+from app.core.config import get_settings
 from app.duplex.session import DuplexSession
 from app.rescue.agent import RescueCall
 
@@ -67,7 +68,12 @@ async def duplex(ws: WebSocket) -> None:
                     await send_json({"type": "error", "message": str(e)})
                     continue
                 session = DuplexSession(
-                    call, ws.app.state.speech, send_json, send_bytes, ws.app.state.make_endpointer()
+                    call,
+                    ws.app.state.speech,
+                    send_json,
+                    send_bytes,
+                    ws.app.state.make_endpointer(),
+                    instant_ack=get_settings().instant_ack,
                 )
                 brain = ws.app.state.rescue_brain
                 await send_json(
