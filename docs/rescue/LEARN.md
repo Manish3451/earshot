@@ -426,3 +426,21 @@ after:   you stop ─ 200 ms ─► early STT (261 ms) ─► judge ─► answe
 3. *Your prompt's examples get copied*: one example opener ("जी राहुल जी।") became every opener.
 - Read: Pipecat docs on "Smart Turn" and Deepgram's docs on "endpointing" (how streaming STT tells you a turn ended).
 - Check yourself: why does live words slow the turn even though it runs "in the background"? Why is "पे" unsure but "के" unfinished?
+
+## Milestone: the voice flows across sentences
+
+**What changed, and where**
+- `backend/app/duplex/session.py`: `_gather()`. After the first sentence, sentences that arrive while audio is still playing are joined and voiced together (`GATHER_SPARE_S = 0.5`).
+- `speech/scripts/chatterbox_try.py`, `parler_try.py`: the self-hosted engines we compared.
+
+```
+before: [s1] [s2] [s3]      each voiced alone: the tune restarts 3 times
+after:  [s1] [s2 s3]        s1 starts at once; s2+s3 flow as one sentence group
+```
+
+**Learn this**
+1. *Prosody needs context*: a TTS model plans its tune over the text it is given; one sentence at a time sounds flat.
+2. *Latency vs naturalness*: the whole reply at once sounds best but waits for the model; B keeps the fast start.
+3. *Streaming decides what is usable live*: Parler and Chatterbox sounded different, but made the whole reply before playing.
+- Read: the Indic Parler-TTS model card (AI4Bharat, Hugging Face) and the Chatterbox README (Resemble AI).
+- Check yourself: why does `_gather()` stop waiting when less than 0.5 s of audio is left?

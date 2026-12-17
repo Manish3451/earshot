@@ -419,3 +419,26 @@ def test_the_agent_never_narrates_the_call():
     from app.voice.speakable import speakable
 
     assert speakable("धन्यवाद, राहुल जी। The call has ended.") == "धन्यवाद, राहुल जी।"
+
+
+def test_after_the_first_sentence_the_rest_is_voiced_in_one_piece():
+    import asyncio
+    import time
+
+    from app.duplex.session import DuplexSession, _Voice
+
+    async def run():
+        q: asyncio.Queue = asyncio.Queue()
+        for item in ["आपका पार्सल आज नहीं आया।", "कल शाम भेज दें?", None]:
+            q.put_nowait(item)
+        playing = _Voice(started_at=time.perf_counter(), audio_s=2.0)  # 2 s of the first sentence still playing
+        joined = await DuplexSession._gather("तो सुनिए।", q, playing)
+        q.put_nowait("बाद वाला।")
+        nearly_over = _Voice(started_at=time.perf_counter() - 2.0, audio_s=2.1)  # 0.1 s left: speak, don't wait
+        t = time.perf_counter()
+        alone = await DuplexSession._gather("अच्छा।", asyncio.Queue(), nearly_over)
+        return joined, alone, time.perf_counter() - t
+
+    joined, alone, waited = asyncio.run(run())
+    assert joined == ("तो सुनिए। आपका पार्सल आज नहीं आया। कल शाम भेज दें?", True)
+    assert alone == ("अच्छा।", False) and waited < 0.05  # never opens a gap in the audio to wait for more

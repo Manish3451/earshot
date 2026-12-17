@@ -47,6 +47,9 @@ LIVE_EVERY_S, LIVE_MIN_S = 1.2, 0.6  # 0.7 s queued live requests ahead of the e
 # The early transcript decides how long to wait (smart turn). If it is not back by this much silence, stop waiting:
 # measured 240 ms alone, 510-870 ms with 3 transcriptions at once, and some real turns waited the whole 1.2 s.
 JUDGE_LIMIT_MS = 700
+# After the first sentence, keep joining new sentences while at least this much audio is still left to play: Maya 2
+# needs about 0.2 s to start a new piece, so 0.5 s leaves room and the customer hears no gap.
+GATHER_SPARE_S = 0.5
 
 
 @dataclass
@@ -336,8 +339,16 @@ class DuplexSession:
         timings: dict[str, Any],
         ack: asyncio.Task[None] | None = None,
     ) -> None:
-        """Speak sentences as they arrive, in order, until the None that says the reply is complete."""
-        while (sentence := await queue.get()) is not None:
+        """Speak sentences as they arrive, in order, until the None that says the reply is complete.
+
+        The first sentence goes alone (the voice starts at once). After that, sentences are joined and voiced in one
+        piece, so the tune flows across them instead of restarting at every full stop (the user's pick, 2026-12-17:
+        voice_try/B_first_alone_rest_together.wav). We gather only while the audio already sent covers the wait.
+        """
+        finished = False
+        while not finished and (sentence := await queue.get()) is not None:
+            if voice.started_at is not None:
+                sentence, finished = await self._gather(sentence, queue, voice)
             if ack is not None:
                 await ack  # the "जी।" goes out first, whole: two voices must never interleave on the line
                 ack = None
@@ -353,6 +364,23 @@ class DuplexSession:
                 voice.audio_s += len(chunk) / 2 / 24_000
                 await self.send_bytes(chunk)
             await self.send_json({"type": "audio_end", "text": sentence})
+
+    @staticmethod
+    async def _gather(first: str, queue: asyncio.Queue[str | None], voice: _Voice) -> tuple[str, bool]:
+        """Join the sentences that arrive while the customer is still hearing earlier audio. (text, reply finished?)"""
+        parts = [first]
+        while True:
+            assert voice.started_at is not None
+            left = voice.started_at + voice.audio_s - time.perf_counter()  # audio still playing for the customer
+            try:
+                nxt = queue.get_nowait() if left <= GATHER_SPARE_S else None
+                if nxt is None and left > GATHER_SPARE_S:
+                    nxt = await asyncio.wait_for(queue.get(), timeout=left - GATHER_SPARE_S)
+            except (asyncio.QueueEmpty, TimeoutError):
+                return " ".join(parts), False  # nothing more yet: speak what we have, before a gap opens
+            if nxt is None:
+                return " ".join(parts), True  # the reply is complete
+            parts.append(nxt)
 
     async def _audio(self, sentence: str) -> AsyncIterator[bytes]:
         """The voice for one sentence: from the cache if this short line was made before, else made now."""

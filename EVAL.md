@@ -245,3 +245,15 @@ Two real clips streamed at real-time speed into a second copy of the app (same G
 | "…दे देना living gate पे" | 1216 ms ("पे" counted as unfinished) | **800 ms** ("unsure") |
 
 Changes: live words off by default; the judge waits at most 0.7 s for its transcript; "को/में/से/पे/पर/तक" are "unsure", not "unfinished"; the transcriber's stray "l" (for "।") becomes a full stop again. "जी": the prompt no longer tells the model to start with "जी राहुल जी।", and the quick acknowledgement rotates अच्छा → हम्म → जी. The prompt change is not measured yet (it needs paid model calls). Two clips only.
+
+### 7p. Voice: which engine, and sentence joining (2026-12-17, pod, self-hosted only)
+
+Same reply made by three self-hosted engines (files in `voice_try/`, not in git). Time to make the whole ~8–9 s reply on the RTX 4090 (shared with Maya 2):
+
+| engine | time to make it | starts playing | user's verdict |
+|---|---|---|---|
+| Maya 2 (Nivedita) | streams | ~0.2 s | **picked, as "B"** |
+| Chatterbox Multilingual (exaggeration 0.8–1.1) | 7.6 s | after the whole reply (not streamed) | not picked |
+| Indic Parler-TTS (style in words) | 11.4–13.9 s | after the whole reply (not streamed) | not picked |
+
+"B" = first sentence alone, the rest voiced in one piece, so the tune does not restart at every full stop. Now live: `_speak()` / `_gather()` in `session.py`. Timing probe unchanged (turn end 448 ms, first sound 242 ms).
