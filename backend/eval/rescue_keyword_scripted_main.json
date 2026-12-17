@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-17T08:23:43+00:00",
+ "finished_at": "2026-12-17T08:41:12+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -18,7 +18,7 @@
    "errors": 0,
    "agent_turns_mean": 3.7,
    "think_ms": {
-    "n": 88,
+    "n": 87,
     "p50": 0.1,
     "p95": 0.1,
     "max": 0.5
@@ -76,7 +76,7 @@
           "ok": true,
           "stage": "EXPLAIN"
          },
-         "ms": 0.0
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -322,7 +322,7 @@
           "day": "2026-12-19",
           "window": "10:00-12:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "set_stage",
@@ -506,7 +506,7 @@
           "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.06
+         "ms": 0.05
         },
         {
          "name": "set_stage",
@@ -727,7 +727,7 @@
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -762,7 +762,7 @@
           "day": "2026-12-18",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "set_stage",
@@ -1029,7 +1029,7 @@
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -1064,7 +1064,7 @@
           "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.05
+         "ms": 0.04
         },
         {
          "name": "notify_driver",
@@ -1114,7 +1114,6 @@
      "think_ms": [
       0.0,
       0.0,
-      0.1,
       0.1,
       0.1,
       0.1,
@@ -1195,17 +1194,6 @@
           ]
          },
          "ms": 0.02
-        },
-        {
-         "name": "set_stage",
-         "args": {
-          "stage": "RESOLVE"
-         },
-         "result": {
-          "ok": true,
-          "stage": "RESOLVE"
-         },
-         "ms": 0.0
         }
        ]
       },
@@ -1312,8 +1300,8 @@
      },
      "agent_turns": 3,
      "think_ms": [
-      0.1,
-      0.1,
+      0.0,
+      0.2,
       0.1,
       0.1,
       0.0,

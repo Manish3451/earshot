@@ -362,3 +362,55 @@ async def test_streamed_words_from_two_rounds_stay_separate_sentences(dms):
 
     await RescueCall(dms, "AWB1001", brain, today=TODAY).turn("haan", on_say)
     assert "".join(pieces).strip() == "Ek second. Kal 5 se 7?"  # not "second.Kal": the splitter needs the space
+
+
+# ---- the identity lock travels with every tool that changes something ------------------------------
+
+from app.rescue.toolbox import IDENTITY, TOOL_SPECS  # noqa: E402
+
+
+def test_tools_that_change_things_demand_the_identity_flag():
+    specs = {s["function"]["name"]: s["function"]["parameters"] for s in TOOL_SPECS}
+    for name in ("reschedule", "update_address", "mark_refused", "notify_driver"):
+        assert IDENTITY in specs[name]["required"], name
+    assert IDENTITY not in specs["get_slots"]["properties"]  # reading needs no flag
+    assert specs["set_stage"]["properties"]["stage"]["enum"] == ["CLOSE"]  # the model never reports progress
+
+
+async def test_a_booking_needs_the_flag_and_a_customer_who_has_spoken(dms):
+    tight = slot(dms, 17)
+    brain = TalkingBrain(
+        [
+            ("", [("reschedule", {"slot_id": tight, IDENTITY: True})]),  # opening turn: nobody has spoken yet
+            ("Namaste!", []),
+        ]
+    )
+    call = RescueCall(dms, "AWB1001", brain, today=TODAY)
+    t = await call.turn(None)
+    assert t.tools[0].result["ok"] is False and IDENTITY in t.tools[0].result["error"]
+
+    brain.steps = [("", [("reschedule", {"slot_id": tight})]), ("Kya main Rahul ji se baat kar rahi hoon?", [])]
+    t = await call.turn("haan bhej do")  # the customer spoke, but the model did not declare identity
+    assert t.tools[0].result["ok"] is False and "Rahul Verma" in t.tools[0].result["error"]
+    assert call.stage == "VERIFY" and dms.get_shipment("AWB1001")["shipment"]["status"] == "FAILED_ATTEMPT"
+
+
+async def test_with_the_flag_the_booking_goes_through_and_stages_follow_by_themselves(dms):
+    brain = TalkingBrain(
+        [
+            ("", [("get_slots", {"day": "2026-12-17"}), ("reschedule", {"slot_id": slot(dms, 17), IDENTITY: True})]),
+            ("Booked, kal shaam 5 se 7.", []),
+        ]
+    )
+    call = RescueCall(dms, "AWB1001", brain, today=TODAY)
+    t = await call.turn("haan main Rahul, kal shaam 5 se 7 bhej do")
+    assert [e.result["ok"] for e in t.tools] == [True, True]
+    assert call.stage == "UPDATE"  # VERIFY → (flag) EXPLAIN → (slots) RESOLVE → (booked) UPDATE, no set_stage at all
+    assert dms.get_shipment("AWB1001")["shipment"]["status"] == "RESCHEDULED"
+
+
+async def test_after_a_confirmed_identity_a_turn_can_be_pure_words(dms):
+    """The point of the change: 'kal shaam bhej do' needs NO tool, so ONE round trip to the model."""
+    brain = TalkingBrain([("Dhanyavaad Rahul ji. Kal shaam 5 se 7 theek rahega?", [])])
+    t = await RescueCall(dms, "AWB1001", brain, today=TODAY).turn("haan main Rahul, kal shaam bhej do")
+    assert brain.calls == 1 and t.tools == [] and t.say.startswith("Dhanyavaad")

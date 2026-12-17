@@ -118,3 +118,18 @@ Same setup as 7e (app on the pod, DeepSeek V4.1 Flash 1214, Silero 400 ms, the s
 | the AI's first words | 1,520–1,851 ms | 1,242–1,655 ms |
 
 The slots change worked (one round fewer). The prompt change did not: DeepSeek still sends `set_stage` alone, waits for its result, and only then writes the words, so the median gain is only ~85 ms. The other costs that remain in the turn: the first sentence is long, so it takes ~250–400 ms to finish writing it before the voice can start, and hearing takes ~245 ms.
+
+### 7g. Speed fix, second try: the identity lock moves onto the booking tools (2026-12-17)
+Change: `set_stage` is no longer needed to unlock bookings. Every tool that changes something carries
+`customer_confirmed_identity=true` (code also checks the customer has spoken), and stages move by themselves when tools
+run. Same setup as 7f, 5 calls, now with TWO customer turns each: the reschedule clip, then a second synthetic Maya 2
+clip, "हाँ, शाम पाँच से सात वाला कर दीजिए" (made with the agent's own voice, Nivedita). Measured cost **$0.0011**.
+
+| customer turn | model rounds | first audio after the 400 ms window | 7f (before) |
+|---|---|---|---|
+| "हाँ जी मैं राहुल… कल शाम को भेज दीजिए" | **1** (no tool) | **1,042 / 1,107 / 1,138 / 1,195 / 1,252 ms** (median 1,138) | median 2,134 ms |
+| "हाँ, 5 से 7 वाला कर दीजिए" (booking) | 2 (`reschedule`, then words) | 1,652 / 1,891 / 2,046 / 2,048 / 2,467 ms (median 2,046) | not measured |
+
+- The reschedule-request turn is **~1.0 s faster** (median 2,134 → 1,138 ms).
+- **5/5 bookings went through**, and DeepSeek set the identity flag every time. All 5 calls offered real free slots, and none asked "is this Rahul?" a second time.
+- The booking turn still takes 2 rounds, and must: the agent may not say "booked" before the database confirms it. A short "ठीक है, बुक कर रही हूँ…" before the tool call could hide that wait.

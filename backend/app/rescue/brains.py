@@ -327,7 +327,8 @@ class KeywordBrain:
         # A yes counts only for an offer made in an EARLIER turn: in "haan, kal shaam bhejo" the haan answers
         # "is this Rahul?", not "shall I book 5-7?" (which hasn't been asked yet).
         offered_before = offer is not None and s.get("offer_turn", call.turns) < call.turns
-        if call.stage == "CONFIRM" and offered_before and has(text, YES):
+        # UPDATE too: a successful booking moves the stage there by itself (toolbox._advance_after).
+        if call.stage in ("CONFIRM", "UPDATE") and offered_before and has(text, YES):
             if "reschedule" not in did:
                 return act("reschedule", slot_id=offer["id"])
             if "reschedule" in ok:
