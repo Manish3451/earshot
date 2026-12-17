@@ -279,3 +279,23 @@ speech ──200 ms quiet──► STT starts (maybe) ──400 ms quiet──�
 3. *Tail latency*: one slow call (1.59 s) hides behind a good average. Look at every number, not just the median.
 - Blog: "Voice AI & Voice Agents: An Illustrated Primer" (Daily/Pipecat) has a section on the latency budget per stage.
 - Check yourself: why must the booking tool never run on the 200 ms guess? What happens if the customer pauses for 250 ms mid-sentence?
+
+## Milestone: barge-in
+
+**What changed, and where**
+- `backend/app/duplex/endpoint.py`: `speech_confirmed` after 300 ms of real speech. A cough (150 ms) never interrupts.
+- `backend/app/duplex/session.py`: `_interrupt()` cancels the reply task and tells the browser `barge_in`. `_Voice.heard()` works out the words that had come out of the speaker by then (sentence start times + playback clock). `_settle()` lets the model's turn finish (it is *shielded*), then calls `RescueCall.interrupted(heard)`.
+- `backend/app/rescue/agent.py`: `interrupted()` rewrites the turn's history to "what was heard … [the customer interrupted you here]", keeping every tool call next to its result.
+- `frontend/src/views/Live.tsx`: on `barge_in`, `player.stop()` and the agent line shows "✂ you cut in" with the unheard words struck through.
+
+```
+agent: "नमस्ते, मैं अर्थशॉट डिलीवरी से ╳ बोल रही हूँ…"        you: "हाँ जी, मैं राहुल…"
+history afterwards:  "नमस्ते, मैं अर्थशॉट डिलीवरी से … [the customer interrupted you here]"
+```
+
+**Learn this**
+1. *Sent ≠ heard*: audio leaves the server ~30x faster than it plays, so "what was said" must come from the playback clock.
+2. *Cancellation is dangerous in the middle of a transaction*: never cut a model turn between a tool call and its result. Shield it, and stop only the voice.
+3. *Echo*: the agent's own voice from speakers can trigger barge-in. Browsers cancel echo (AEC), but headphones are the safe first test.
+- Read: LiveKit Agents docs, "Turn detection and interruptions"; Pipecat docs on interruptions (`allow_interruptions`).
+- Check yourself: why does `heard` subtract PLAYBACK_MARGIN_S? What would go wrong if we cancelled `self.thinking` too?

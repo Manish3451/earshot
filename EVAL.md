@@ -185,3 +185,14 @@ Real answer start, after the 400 ms silence window (the instant "जी।" stil
 - Early STT: transcription now finishes 0.1–20 ms after the window (was 200–400 ms).
 - 1.59 s outlier: the first chunk waited for a full stop (comma cut needed 25 chars). Fixed.
 - Small samples, and the provider varies a lot from call to call (first words 0.24–0.64 s). Read these as direction, not a benchmark.
+
+### 7k. Barge-in (2026-12-17, pod, 1 scripted call talking over the greeting)
+
+| moment | what happened |
+|---|---|
+| 0.00 s | greeting audio starts |
+| 0.80 s | scripted customer starts talking (real recording, sent in real time) |
+| 2.50 s | `barge_in`: agent silenced; heard = "नमस्ते, मैं अर्थशॉट डिलीवरी से" (shown line marked, not duplicated) |
+| end of speech + 0.38 s | normal answer to what the customer said |
+
+Tests: 129 backend, including talking over the agent, BARGE_IN=false, a cough not interrupting, and the history keeping a tool call with its result. Not yet tested with a real person and speakers (echo): use headphones for the first live tries.
