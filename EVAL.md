@@ -172,3 +172,16 @@ Measured from the moment the customer stops talking (includes the 400 ms silence
 - Replies now come in Devanagari with feminine forms ("बोल रही हूँ"), so Maya 2 speaks with Hindi prosody.
 - Voice: Nivedita at 1.25x (WSOLA, pitch kept), chosen by the user's listening test.
 - Plus ~300 ms of network each way to the US pod, not in these numbers.
+
+### 7j. Latency optimisations (2026-12-17, pod, DeepSeek, 2+2 scripted calls, $0.0016)
+
+Real answer start, after the 400 ms silence window (the instant "जी।" still plays at ~0.40 s):
+
+| | before (7i) | early STT only | + comma cut, filler on tool start |
+|---|---|---|---|
+| turn 1 (reschedule ask) | 0.84 / 0.88 s | 0.50 / 1.59 s | **0.33 / 0.72 s** |
+| turn 2 (booking) | 1.29 / 1.31 s | 1.33 / 1.45 s | **0.58 / 0.73 s** |
+
+- Early STT: transcription now finishes 0.1–20 ms after the window (was 200–400 ms).
+- 1.59 s outlier: the first chunk waited for a full stop (comma cut needed 25 chars). Fixed.
+- Small samples, and the provider varies a lot from call to call (first words 0.24–0.64 s). Read these as direction, not a benchmark.

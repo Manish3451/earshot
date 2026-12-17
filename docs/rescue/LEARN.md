@@ -261,3 +261,21 @@ Maya 2 ──PCM──► Stretcher (30 ms slices, cut far apart, laid down clos
 3. *Time-stretch vs resample*: playing samples faster raises the pitch. OLA/WSOLA keeps the pitch by reusing slices.
 - Paper: Verhelst & Roelands, "An overlap-add technique based on waveform similarity (WSOLA) for high quality time-scale modification of speech", ICASSP 1993 (read the abstract and the figure of the overlapping frames).
 - Check yourself: why does the instant "जी।" not count as the agent's "answer" in `first_audio_ms`? What happens to pitch if you just set the sample rate to 30 kHz?
+
+## Milestone: latency optimisations
+
+**What changed, and where**
+- `backend/app/duplex/endpoint.py`: a new `maybe_end` event at 200 ms of quiet. `session.py` starts STT then; at 400 ms it uses that result only if the pause number matches (nobody spoke since). Speculation that is **safe**: only hearing starts early, never the AI or a booking.
+- `backend/app/voice/sentences.py`: the first chunk can end at a comma after 10 characters ("जी राहुल जी,").
+- `backend/app/core/llm.py`: `on_tool` fires when a tool's name first appears in the stream, so "बस एक सेकंड।" plays before the arguments are finished.
+
+```
+speech ──200 ms quiet──► STT starts (maybe) ──400 ms quiet──► same pause? use it : drop it ──► AI ──► voice
+```
+
+**Learn this**
+1. *Speculative execution*: start likely work early, throw it away if the guess was wrong. Only speculate on things without side effects.
+2. *Measure before you claim*: two numbers with different start points looked like a "hidden gap". Always check where each timer starts.
+3. *Tail latency*: one slow call (1.59 s) hides behind a good average. Look at every number, not just the median.
+- Blog: "Voice AI & Voice Agents: An Illustrated Primer" (Daily/Pipecat) has a section on the latency budget per stage.
+- Check yourself: why must the booking tool never run on the 200 ms guess? What happens if the customer pauses for 250 ms mid-sentence?
