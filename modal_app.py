@@ -5,12 +5,14 @@ crossed the ocean twice more (hearing, then speaking): about 2.3 s of the 4.4 s 
 
     browser ─(passcode)─► earshot-app (this file: CPU, sleeps when idle) ─► earshot-speech (GPU, speech/modal_app.py)
                                    │                                    └► OpenRouter (the AI brain)
-                                   └ Volume earshot-app-data: /data/calls.db (the "Past calls" tab)
+                                   ├► Supabase: Google login + the call log, one owner per call
+                                   └ Volume earshot-app-data: /data/calls.db (only if Supabase is off)
 
 Deploy (from the repo root):
     cd frontend && npm run build && cd ..        # the UI is served from frontend/dist
     ~/.local/bin/modal deploy modal_app.py
-Secrets live in the Modal secret "earshot-app" (LLM_API_KEY, SPEECH_TOKEN, ACCESS_CODE), never in this file.
+Secrets live in the Modal secret "earshot-app" (LLM_API_KEY, SPEECH_TOKEN, SUPABASE_SECRET_KEY, ACCESS_CODE),
+never in this file. With SUPABASE_SECRET_KEY set, the Google login replaces the passcode.
 """
 
 from __future__ import annotations
@@ -47,6 +49,10 @@ image = (
             # Hard stop on AI spending for one running copy of the app (it starts again from 0 after the app sleeps).
             # Your OpenRouter key's own credit limit is the real cap.
             "LLM_MAX_COST_USD": "0.50",
+            # Supabase login + call log (M3). These two are public by design; SUPABASE_SECRET_KEY is in the secret.
+            "SUPABASE_URL": "https://ivjsidifuakmjybeewnv.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7btE7J9qgXrgXPVT3pSqVQ_T9_1zhku",
+            "DAILY_CALL_LIMIT": "20",
             "PYTHONUNBUFFERED": "1",
         }
     )

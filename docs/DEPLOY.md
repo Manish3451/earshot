@@ -146,3 +146,29 @@ Every push to `main` runs the checks in `.github/workflows/ci.yml`; if they pass
 for the app (and for the speech service when `speech/` changed), then checks `/api/health`. It needs the repo
 secrets `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` (GitHub → Settings → Secrets and variables → Actions). Other
 branches only run the checks.
+
+## E. Google login with Supabase (M3, 2026-12-18): replaces the passcode
+
+Invite-only Google sign-in, and every live call saved in Supabase Postgres under the person who made it.
+Tables and rules: `supabase/migrations/0001_calls.sql` (run once in the SQL Editor). Code: `backend/app/core/auth.py`
+(checks the login token), `backend/app/supabase_log.py` (the call log), `frontend/src/components/Lock.tsx` (the login).
+
+### Settings (where each value lives)
+| value | where | public? |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | `.env` and `modal_app.py` | yes, by design |
+| `SUPABASE_SECRET_KEY` | `.env` and the Modal secret `earshot-app` | **no**: it can read and write everything |
+| `DAILY_CALL_LIMIT` (20) | `modal_app.py` | n/a |
+
+All three Supabase values set: the login replaces the passcode. Any one missing: the old passcode / open mode.
+
+### Supabase dashboard (done once)
+- Authentication → Sign In / Providers → **Google** on (Client ID + secret from Google Cloud → Google Auth Platform → Clients;
+  redirect URI `https://ivjsidifuakmjybeewnv.supabase.co/auth/v1/callback`), **"Allow new users to sign up" off**.
+- Authentication → URL Configuration: Site URL = the live app; Redirect URLs = the live app and `http://localhost:8020`.
+
+### Invite someone
+1. Supabase → Authentication → Users → Add user → **Create new user**: their Gmail, any long password, Auto Confirm.
+   ("Send invitation" also works, but Supabase's free email allows only a few emails an hour.)
+2. Google Cloud → Google Auth Platform → Audience → **Test users**: add the same Gmail (while the app is in "Testing").
+3. They open the app and click "Continue with Google".

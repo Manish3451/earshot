@@ -620,3 +620,25 @@ after:   browser ──ocean──► app (us-east) ──same data centre──
 2. *Secrets never in code*: the key, the speech token and the passcode live in a Modal secret; the deploy file only names it.
 3. *A gate on the server, a screen in the browser*: the server's check (`core/gate.py`) is the real lock. The screen only asks for the code and stores it.
 - Check yourself: why is `/api/health` left open while `/api/rescue/brain` needs the passcode?
+
+## Milestone: Google login with Supabase (2026-12-18)
+
+**What changed, and where**
+- `supabase/migrations/0001_calls.sql`: the `calls` and `lines` tables, each call owned by a user, with row level security (read only your own; only the server writes).
+- `backend/app/core/auth.py`: checks the login token (a JWT) with Supabase's **public** key: no network call per request.
+- `backend/app/core/gate.py`: with Supabase on, the gate wants a valid login token instead of the passcode, and puts the user on the request.
+- `backend/app/supabase_log.py`: the call log in Supabase, written from a background queue so the live call never waits; `calls_today()` for the daily limit (20, India midnight).
+- `frontend/src/components/Lock.tsx` + `AccountBadge.tsx`: "Continue with Google", then your email, calls left today, Sign out.
+
+```
+browser ─► Google ─► Supabase (invited?) ─► login token (JWT, 1 hour, refreshed automatically)
+browser ─(token)─► gate: signature ok? expired? right project? ─► the app knows WHO is calling
+live call ─► calls_today < 20? ─► call ─► queue ─► Supabase: calls + lines under your user_id
+```
+
+**Learn this**
+1. *Authentication vs authorization*: Google + Supabase prove WHO you are (authentication); the gate, the daily limit and row level security decide WHAT you may do (authorization).
+2. *A JWT is a signed note*: anyone can read it, nobody can change it without the private key. So the server trusts it after checking the signature, the expiry and the issuer, without asking Supabase.
+3. *Public key vs secret key*: the publishable key and the URL may be in the browser; the secret key skips every rule, so it lives only on the server.
+4. *Row level security*: the database itself refuses other people's rows, even if the app had a bug.
+- Check yourself: someone copies your publishable key. What can they read from `calls`? (Try it: `curl .../rest/v1/calls -H "apikey: <publishable>"`.)
