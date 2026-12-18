@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { SetupForm, useCaseSetup, VOICES } from "../components/CaseSetup";
+import { callGuard, HOME_EVENT, leaveOk } from "../lib/leave";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
 // What the pill under the voice blob says, and which animation the blob plays (index.css, .blob).
@@ -102,7 +103,33 @@ export default function Call() {
     setStartedAt(Date.now());
     setNow(Date.now());
     setScreen("call");
+    history.pushState({ screen: "call" }, "", location.hash); // so the browser's Back button returns to setup
   };
+
+  // Back to the setup screen: from the "Live call" tab, the Back button, or "New call". Asks first if a call is live.
+  const toSetup = () => {
+    if (!leaveOk()) return false;
+    c.hangUp();
+    setScreen("setup");
+    return true;
+  };
+  useEffect(() => {
+    callGuard.live = live;
+  }, [live]);
+  useEffect(() => () => void (callGuard.live = false), []);
+  useEffect(() => {
+    if (screen !== "call") return;
+    const home = () => toSetup();
+    const back = () => {
+      if (!toSetup()) history.pushState({ screen: "call" }, "", location.hash); // stayed: put the entry back
+    };
+    window.addEventListener(HOME_EVENT, home);
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener(HOME_EVENT, home);
+      window.removeEventListener("popstate", back);
+    };
+  });
 
   const turnOffGpu = async () => {
     if (!confirm("Turn the GPU off now? Calls stop working until someone presses Start GPU on the launcher.")) return;
@@ -277,7 +304,7 @@ export default function Call() {
             </button>
           ) : (
             <>
-              <button type="button" onClick={() => setScreen("setup")} className="min-h-12 rounded-full px-5 text-[15px] text-ink-2 shadow-[inset_0_0_0_1px_var(--color-rule-2)] hover:bg-paper-3">
+              <button type="button" onClick={toSetup} className="min-h-12 rounded-full px-5 text-[15px] text-ink-2 shadow-[inset_0_0_0_1px_var(--color-rule-2)] hover:bg-paper-3">
                 New call
               </button>
               <button type="button" onClick={start} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-medium text-accent-ink">
