@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
 import { SetupBar, useCaseSetup } from "../components/CaseSetup";
-import { api } from "../lib/api";
+import { api, wsUrl } from "../lib/api";
 import { recordUtterance } from "../lib/recorder";
 import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
 
@@ -107,7 +107,7 @@ export default function Rescue() {
     let retry = 0;
     let timer: ReturnType<typeof setTimeout>;
     const connect = () => {
-      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/rescue`);
+      const sock = new WebSocket(wsUrl("/ws/rescue"));
       ws.current = sock;
       setStatus("connecting");
       sock.onopen = () => {

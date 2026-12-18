@@ -12,3 +12,4 @@ backend/static/
 backend/eval/results_simulated.json
 *.tsbuildinfo
 voice_try/
+.env.deploy

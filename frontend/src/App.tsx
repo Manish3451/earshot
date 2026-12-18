@@ -1,3 +1,4 @@
+import { Lock } from "./components/Lock";
 import { Shell, useHashTab } from "./components/ui";
 import Call from "./views/Call";
 import Calls from "./views/Calls";
@@ -10,10 +11,18 @@ const TABS = ["live call", "text call", "past calls"];
 export default function App() {
   const [tab, setTab] = useHashTab(TABS);
   return (
-    <Shell title="Earshot Rescue" tagline="Phone calls handled by voice: deliveries, payments, appointments" tabs={TABS} tab={tab} onTab={setTab}>
-      {tab === "live call" && <Call />}
-      {tab === "text call" && <Rescue />}
-      {tab === "past calls" && <Calls />}
-    </Shell>
+    <Lock>
+      <Shell
+        title="Earshot Rescue"
+        tagline="Phone calls handled by voice: deliveries, payments, appointments"
+        tabs={TABS}
+        tab={tab}
+        onTab={setTab}
+      >
+        {tab === "live call" && <Call />}
+        {tab === "text call" && <Rescue />}
+        {tab === "past calls" && <Calls />}
+      </Shell>
+    </Lock>
   );
 }

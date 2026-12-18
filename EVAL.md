@@ -284,3 +284,17 @@ The keyword rules and the new scripts were written together, so 11/11 shows the 
 Reading: the GPU is as fast as the pod, but each request crosses India ↔ US (~350 ms). From the Mac a turn pays that twice (STT, then TTS). Fix for production: run the app in the same region as the GPU (Render US East), so only the browser's audio stream crosses the ocean, once per direction. Not measured yet.
 
 One failed start first: `httpx` was a dev-only dependency, containers crash-looped for ~10 min (backed off; stopped by hand). Fixed in `pyproject.toml`; `download()` now imports the server on a CPU first, so a missing library fails there.
+
+### 7s. App on Modal next to the GPU (2026-12-18, DeepSeek V4.1 Flash, voice Nivedita)
+
+Same live call (failed delivery, AWB1001), same clip streamed at real speed over `/ws/duplex` from the Mac in India: `speech/samples/hi_reschedule.wav`, a **synthetic** clip (made with Nivedita). 3 turns each, one run each, so treat these as a first measurement, not a benchmark. Script: `latency.py` (scratchpad, not in the repo). Server timings are from the `turn_timings` message.
+
+| where the app runs | end of words → first sound heard (the instant "अच्छा।/हम्म।") | silence wait | speech → text | first real sentence sent (server) |
+|---|---|---|---|---|
+| Mac (India), GPU in us-east | 0.76 / 1.72 / 1.80 s | 704 ms | 1.57 to 1.85 s | 4.76 / 6.56 / 4.09 s (median **4.76 s**) |
+| **Modal us-east**, next to the GPU | 0.95 / 0.88 / 0.91 s | 416 to 480 ms | ~0 (the early transcript finished before the turn ended) | 1.68 / 3.82 / 1.96 s (median **1.96 s**) |
+
+- Turn 2 is the booking turn (a tool that changes the record): "बस एक सेकंड।" plays while it runs, so the caller is not in silence, but the answer itself comes later.
+- The caller hears the server's audio about one India→US trip later (~0.2 s, from the 345 to 357 ms round trip in 7r): about 2.2 s for a normal turn.
+- Why it is faster: the app's calls to the GPU (hearing, the turn judge, speaking) now stay inside us-east, instead of crossing the ocean each time.
+- Cost of these runs: a fraction of a cent (DeepSeek); the app's own spending cap is $0.50 per running copy.

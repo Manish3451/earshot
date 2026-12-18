@@ -600,3 +600,23 @@ page: voice = "male" ─► RescueCall(voice="male") ─► prompt + lines: voic
 2. *Allowlist again*: the speech service accepts only two names, so a request can't pick a voice nobody listened to.
 3. *Not everything flips*: "बात हो रही है" stays as it is, because बात (the conversation) is feminine. A test caught my wrong rule.
 - Check yourself: where would you add a third voice? (Two tables: `SPEAKERS` in agent.py and in speech/server.py, plus `VOICES` in CaseSetup.tsx.)
+
+## Milestone: the app on Modal, behind a passcode (2026-12-18)
+
+**What changed, and where**
+- `modal_app.py` (repo root): the backend + the built UI as one Modal web function. CPU only, sleeps when idle, one copy at most, secrets from the Modal secret `earshot-app`.
+- `frontend/src/components/Lock.tsx`: the passcode screen; `App.tsx` wraps the tabs in it. Locally the gate is open, so you never see it.
+- `frontend/src/lib/api.ts`: `wsUrl()` adds the passcode to both WebSockets. The text call's socket did not send it before, so it would have been locked out.
+- Docs: DEPLOY.md section D, EVAL 7s.
+
+```
+before:  Mac (India) ──ocean──► GPU (us-east)   hearing, turn judge, speaking: each crossed twice
+after:   browser ──ocean──► app (us-east) ──same data centre──► GPU (us-east)
+         first real sentence: 4.76 s → 1.96 s (median, EVAL 7s)
+```
+
+**Learn this**
+1. *Put chatty parts next to each other*: one call makes many app↔GPU requests per turn, but the browser↔app link carries only audio. So the ocean belongs between the browser and the app.
+2. *Secrets never in code*: the key, the speech token and the passcode live in a Modal secret; the deploy file only names it.
+3. *A gate on the server, a screen in the browser*: the server's check (`core/gate.py`) is the real lock. The screen only asks for the code and stores it.
+- Check yourself: why is `/api/health` left open while `/api/rescue/brain` needs the passcode?

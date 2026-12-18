@@ -108,3 +108,35 @@ curl -s -H "x-speech-token: $(grep '^SPEECH_TOKEN=' ../.env | cut -d= -f2-)" <UR
 ### Off
 
 `modal app stop earshot-speech` takes the endpoint down. The Volume stays (delete it with `modal volume delete earshot-hf-cache`).
+
+## D. The app on Modal, behind a passcode (2026-12-18)
+
+The backend + UI run on Modal (us-east), next to the speech GPU: `modal_app.py` at the repo root. A small CPU container
+that sleeps after 5 idle minutes (no cost then) and starts in about 5 s. Measured: first real sentence 1.96 s (median)
+instead of 4.76 s from the Mac (EVAL 7s).
+
+Live URL: https://manishmandal192--earshot-app-web.us-east.modal.run (passcode screen first).
+
+### One time
+1. The passcode: `.env.deploy` (git-ignored, mode 600) holds `ACCESS_CODE=...`. Share it only with testers.
+2. The Modal secret `earshot-app` holds `LLM_API_KEY`, `SPEECH_TOKEN` (from `.env`) and `ACCESS_CODE`. It was made from a
+   temporary file that was deleted right after: `modal secret create earshot-app --from-dotenv <file>`.
+   New passcode: edit `.env.deploy`, make the secret again with `--force`, and redeploy.
+
+### Every update
+```bash
+cd frontend && npm run build && cd ..
+~/.local/bin/modal deploy modal_app.py
+```
+If you changed `speech/`, also: `cd speech && ~/.local/bin/modal deploy modal_app.py`.
+
+### Safety
+- Without the passcode, every `/api/*` and `/ws/*` request is refused (401, or the socket closes with 4401). The page
+  itself and `/api/health` are open: nothing secret or costly there.
+- Spending: `LLM_MAX_COST_USD=0.50` per running copy (it resets when the app sleeps and wakes), at most one copy
+  (`max_containers=1`), and your OpenRouter key's own credit limit on top. The GPU: at most one container, 10 idle
+  minutes, and your $10 Modal budget.
+- Call log: `/data/calls.db` on the Modal Volume `earshot-app-data` (the "Past calls" tab).
+
+### Off
+`~/.local/bin/modal app stop earshot-app` (the URL stops working; deploy again to bring it back).

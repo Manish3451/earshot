@@ -9,6 +9,12 @@ export class ApiError extends Error {
   }
 }
 
+// A WebSocket cannot send headers, so the access code rides in the URL (the server's gate reads "?code=").
+export function wsUrl(path: string): string {
+  const code = localStorage.getItem("token");
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}${code ? `?code=${encodeURIComponent(code)}` : ""}`;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");

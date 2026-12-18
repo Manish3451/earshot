@@ -1,6 +1,7 @@
 // Everything a live call needs, as one React hook: the WebSocket, the mic, the player, and what the server says.
 // The page (views/Call.tsx) only draws it. Message types: backend/app/api/duplex_routes.py.
 import { useEffect, useRef, useState } from "react";
+import { wsUrl } from "./api";
 import { Ambience, MicStreamer, Player } from "./duplexAudio";
 
 export type Timings = { endpoint_wait_ms: number; stt_ms?: number; agent_ms: number; first_sentence_ms?: number; first_audio_ms?: number; ack_audio_ms?: number };
@@ -137,12 +138,11 @@ export function useLiveCall() {
     try {
       player.current = new Player();
       await player.current.resume();
-      const code = localStorage.getItem("token"); // a WebSocket cannot send headers: the access code rides in the URL
-      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/duplex${code ? `?code=${encodeURIComponent(code)}` : ""}`);
+      const sock = new WebSocket(wsUrl("/ws/duplex"));
       sock.binaryType = "arraybuffer";
       sock.onmessage = onMessage;
       sock.onclose = (ev) => {
-        if (ev.code === 4401 || ev.code === 1006) setError((e) => e ?? (ev.code === 4401 ? "Access code needed: open the app from the launcher link." : null));
+        if (ev.code === 4401 || ev.code === 1006) setError((e) => e ?? (ev.code === 4401 ? "Passcode needed: reload the page and enter it." : null));
         setState((s) => (s === "ended" ? s : "idle"));
       };
       await new Promise<void>((ok, fail) => {
