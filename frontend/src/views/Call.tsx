@@ -173,6 +173,7 @@ export default function Call() {
   // ---- the call screen --------------------------------------------------------------------------------------
   const mode = c.youTalking && live ? "you" : c.state;
   const first = (c.shipment?.customer_name ?? setup.picked?.records.find((r) => r.ref === setup.ref)?.name ?? "the customer").split(" ")[0];
+  const chat = (c.caseInfo ?? setup.picked)?.kind === "chat"; // free talk: Meera, no record, no steps
   const [pill, blob] = MODES[mode];
   const at = STAGES.indexOf(c.stage);
   const info = c.caseInfo ?? setup.picked;
@@ -194,13 +195,13 @@ export default function Call() {
     <div className="flex min-h-[calc(100vh-7.5rem)] flex-col gap-6 px-2 md:px-6">
       <header className="flex flex-wrap items-center justify-between gap-5 pt-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[17px] font-medium">{c.shipment?.customer_name ?? first}</span>
+          <span className="text-[17px] font-medium">{chat ? "Talking with Meera" : (c.shipment?.customer_name ?? first)}</span>
           <span className="text-[13px] text-muted">
-            {info?.title ?? "Call"} · {c.shipment?.awb ?? c.shipment?.id ?? setup.ref} · {clock(seconds)}
+            {chat ? `${info?.title ?? "Free talk"} · Hindi or English · ${clock(seconds)}` : `${info?.title ?? "Call"} · ${c.shipment?.awb ?? c.shipment?.id ?? setup.ref} · ${clock(seconds)}`}
           </span>
-          {c.shipment && <span className="text-[13px] text-muted">{detail(c.shipment)}</span>}
+          {c.shipment && !chat && <span className="text-[13px] text-muted">{detail(c.shipment)}</span>}
         </div>
-        <ol aria-label="Progress" className="flex flex-wrap items-center gap-2.5 rounded-full bg-paper-3 px-4.5 py-2 text-[13px]">
+        {steps.length > 0 && <ol aria-label="Progress" className="flex flex-wrap items-center gap-2.5 rounded-full bg-paper-3 px-4.5 py-2 text-[13px]">
           {steps.map((s, i) => (
             <li key={s.label} className="flex items-center gap-2.5">
               {i > 0 && <span aria-hidden="true" className={`h-0.5 w-6 rounded ${s.done || i === active ? "bg-accent/50" : "bg-rule-2"}`} />}
@@ -212,7 +213,7 @@ export default function Call() {
               </span>
             </li>
           ))}
-        </ol>
+        </ol>}
       </header>
 
       <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-wrap items-center gap-x-20 gap-y-10 px-2 md:px-10">
@@ -220,22 +221,22 @@ export default function Call() {
           <div aria-hidden="true" className={`blob ${blob}`} />
           <span role="status" className="inline-flex items-center gap-2.5 rounded-full bg-accent-soft px-4.5 py-2 text-sm text-[#2f4a3b]">
             <span className={`h-2 w-2 rounded-full ${live ? "bg-accent" : "bg-muted"}`} />
-            {pill.replace("{name}", first)}
+            {pill.replace("{name}", chat ? "you" : first)}
           </span>
         </div>
 
         <section aria-label="Conversation" aria-live="polite" className="flex min-w-0 flex-[1_1_420px] flex-col gap-6.5">
           {shown.length === 0 && !c.partial && <p className="text-xl text-muted">{c.state === "connecting" ? "Connecting the call…" : "The agent speaks first. Captions appear here."}</p>}
           {shown.map((l, i) => (
-            <Said key={c.lines.length - shown.length + i} line={l} name={first} latest={!c.partial && i === shown.length - 1} timingsOn={timingsOn} />
+            <Said key={c.lines.length - shown.length + i} line={l} name={chat ? "You" : first} agent={chat ? "Meera" : "Agent"} latest={!c.partial && i === shown.length - 1} timingsOn={timingsOn} />
           ))}
           {c.partial && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-accent-2-ink">{first} · speaking</span>
+              <span className="text-xs text-accent-2-ink">{chat ? "You" : first} · speaking</span>
               <p className="hi text-[clamp(1.9rem,3vw,2.6rem)] leading-[1.35] text-ink">{c.partial}…</p>
             </div>
           )}
-          {(o || c.state === "ended") && (
+          {(o || (c.state === "ended" && !chat)) && (
             <div className={`flex flex-col gap-1 rounded-[16px] bg-paper-2 p-5 ${o ? TONE[o.tone] : ""}`}>
               <span className="text-xs text-muted">Outcome</span>
               <span className="font-display text-3xl">{o?.title ?? "Ended early"}</span>
@@ -291,8 +292,8 @@ export default function Call() {
 }
 
 // One line of the conversation. Older lines are small and quiet; the newest one is large.
-function Said({ line, name, latest, timingsOn }: { line: Line; name: string; latest: boolean; timingsOn: boolean }) {
-  const who = line.who === "customer" ? name : "Agent";
+function Said({ line, name, agent, latest, timingsOn }: { line: Line; name: string; agent: string; latest: boolean; timingsOn: boolean }) {
+  const who = line.who === "customer" ? name : agent;
   const size = latest ? "text-[clamp(1.5rem,2.4vw,2rem)] text-ink" : "text-xl text-muted";
   const t = line.who === "agent" ? line.timings : undefined;
   return (

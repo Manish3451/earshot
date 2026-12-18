@@ -64,6 +64,9 @@ def snapshot(dms: DMS, awb: str, case: Case | None = None) -> dict[str, Any]:
     """The record after a turn, plus the outcome so far in words (the case decides what counts as one)."""
     case = case or case_for(None, awb)
     conn = dms.conn
+    if case.kind == "chat":  # free talk: no record, nothing to settle
+        person = {"id": awb, "customer_name": "You", "language": "hinglish", "status": "TALKING", "slot": None}
+        return {"type": "dms", "shipment": person, "status": "TALKING", "outcome": None, "notes": [], "escalations": []}
     if case.kind == "appointment":
         s = dms.get_appointment(awb)["appointment"]
         slot: dict[str, Any] | None = {"day": s["day"], "hour": s["hour"]}
@@ -103,6 +106,8 @@ def case_info(case: Case, brain: Any = None) -> dict[str, Any]:
     }
     if case.custom and brain is not None and brain.simulated:
         info["warning"] = "The keyword brain cannot read instructions: it follows the case's own script."
+    if case.kind == "chat" and brain is not None and brain.simulated:
+        info["warning"] = "Free talk needs an AI brain: the keyword rules only know fixed sentences."
     return info
 
 
@@ -120,6 +125,9 @@ def cases() -> list[dict[str, Any]]:
     for case in CASES.values():
         records = []
         for ref in case.refs:
+            if case.kind == "chat":
+                records.append({"ref": ref, "name": "You", "line": "just talk"})
+                continue
             if case.kind == "appointment":
                 a = dms.get_appointment(ref)["appointment"]
                 line = f"{a['doctor']}, {a['day']} {_hr(a['hour'])}"

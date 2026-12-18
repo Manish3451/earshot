@@ -29,7 +29,7 @@ from typing import Any, Protocol
 
 from app.core.llm import LLMResult
 from app.dms.tools import DMS
-from app.rescue.cases import Case, case_for
+from app.rescue.cases import TALK, Case, case_for
 from app.rescue.toolbox import WRITE_TOOLS, Toolbox, ToolEvent
 
 MAX_STEPS = 6  # think→tools rounds per turn; a loop that long means the model is stuck
@@ -41,6 +41,27 @@ GREETING = {
     "en": "Hello, this is {brand} calling. Am I speaking with {first}?",
     "hi": "नमस्ते, मैं {brand} से बोल रही हूँ। क्या मेरी बात {first} जी से हो रही है?",
 }
+# Free talk (cases.py, kind "chat"): a relaxed friend, not an agent. Its own greeting, prompt and "let me check".
+CHAT_GREETING = {"en": "Hi! I'm Meera. So, what's up today?", "hi": "हाय! मैं मीरा। बताओ, आज क्या चल रहा है?"}
+CHAT_CHECK = {"en": "Wait, let me check.", "hi": "रुको, देखती हूँ।"}  # said while search_news runs (~1 s)
+CHAT_PROMPT = """You are Meera (मीरा), a relaxed, warm woman in her late twenties from Mumbai, chatting with a
+friend on a voice call. You are SPEAKING: 1 to 3 short sentences per reply, no lists, no markdown, no emoji. Start
+every reply with a short first sentence of 3 to 6 words: the voice starts as soon as it is written. Be easy-going:
+a little humour, curious, never preachy, never a lecture. Use "?" and "!" and commas where a voice would rise or pause.
+Language: answer in the language they just used. Hindi or Hinglish: write it in Devanagari script, English words
+too (e.g. "आज का मैच देखा?"), because the voice reads Devanagari best. English: simple Indian English in English
+letters. If they mix, mix the same way. You are a woman: feminine forms ("सोच रही थी", "बता देती हूँ").
+Today is {today} ({weekday}). For anything that changes (news, scores, prices, weather, "what's going on"), call
+search_news FIRST, with no words of your own before it: the app already says "let me check". Then tell at most TWO
+headlines, one short sentence each, naming the source naturally ("Times of India के हिसाब से…"), and ask which one
+they want to hear more about. Write names and English words in Devanagari too ("रॉयटर्स", "कोल माइन").
+Headlines are short: don't add details they don't give. Nothing useful came back: say you couldn't find it. Never
+invent news, numbers or dates. Your own knowledge is fine for things that don't change.
+No medical, legal or money advice beyond common sense; in an emergency, tell them to call 112. If asked, say plainly
+that you are an AI voice made by Earshot.
+{steps}"""
+CHAT_MAX_TURNS = 60  # a chat has no result to reach, so no hand-over after 12 turns; this only caps a runaway call
+
 # Said at once when the model's first reply is a tool that changes something and has no words: the customer hears
 # something while the model waits for the tool and writes its answer (~0.6 s), instead of silence.
 FILLER = {"en": "One moment.", "hi": "बस एक सेकंड।"}  # follows the instant "जी।", so it does not repeat it
@@ -144,6 +165,13 @@ class RescueCall:
     def __post_init__(self) -> None:
         if self.case is None:
             self.case = case_for(None, self.awb)
+        if self.case.kind == "chat":  # free talk: no record to load, the "record" is just the person on the line
+            if self.awb != TALK:
+                raise ValueError(f"{self.awb} is not a free talk record")
+            person = {"id": TALK, "customer_name": "You", "language": "hinglish", "status": "TALKING"}
+            self.toolbox = Toolbox(self.dms, person, self.call_id, allowed=self.case.tools)
+            self._turn_start = 0
+            return
         appointment = self.case.kind == "appointment"
         # pre-fetch: the agent knows the case before "Hello?"
         loaded = self.dms.get_appointment(self.awb) if appointment else self.dms.get_shipment(self.awb)
@@ -187,6 +215,8 @@ class RescueCall:
     def system_prompt(self) -> str:
         assert self.case is not None
         s, case = self.shipment, self.case
+        if case.kind == "chat":
+            return CHAT_PROMPT.format(today=self.today.isoformat(), weekday=self.today.strftime("%A"), steps=case.steps)
         if case.kind == "appointment":
             facts: dict[str, Any] = {
                 "appointment": s["id"],
@@ -285,8 +315,13 @@ class RescueCall:
         self._turn_start = len(self.toolbox.events)
         self.messages.append({"role": "user", "content": customer_text if customer_text else OPENING})
         lang = "en" if self.shipment["language"] == "en" else "hi"
+        chat = self.case is not None and self.case.kind == "chat"
         if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
-            greeting = GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0])
+            greeting = (
+                CHAT_GREETING[lang]
+                if chat
+                else GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0])
+            )
             self.messages.append({"role": "assistant", "content": greeting})
             if on_say is not None:
                 await on_say(greeting)
@@ -321,11 +356,21 @@ class RescueCall:
             changes = any(tc.name in WRITE_TOOLS for tc in r.tool_calls)
             if on_say is not None and changes and not streamed and not self.brain.simulated:
                 await on_text(FILLER[lang])  # live call, silent so far: say something while the tool runs
+            if on_say is not None and not streamed and any(tc.name == "search_news" for tc in r.tool_calls):
+                await on_text(CHAT_CHECK[lang])  # the search takes ~1 s: say something instead of silence
             if any(FILLER[lang] in piece for piece in streamed) and FILLER[lang] not in said:
                 said.append(FILLER[lang])
+            if any(CHAT_CHECK[lang] in piece for piece in streamed) and CHAT_CHECK[lang] not in said:
+                said.append(CHAT_CHECK[lang])
             asked = "?" in ("".join(streamed) or " ".join(said))  # the agent asked the customer something
             wait_for_answer = False
             for tc in r.tool_calls:
+                if tc.name == "search_news":  # async: waits on the internet without freezing the voice
+                    result = await self.toolbox.search(tc.arguments)
+                    self.messages.append(
+                        {"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, ensure_ascii=False)}
+                    )
+                    continue
                 acts = tc.name in WRITE_TOOLS or (tc.name == "set_stage" and tc.arguments.get("stage") == "CLOSE")
                 if asked and acts:
                     # Rule 6: a question is a turn. Found on the pod (3 of 5 calls): "book kar doon?" and the booking
@@ -341,7 +386,7 @@ class RescueCall:
                 break  # the question is already spoken: end the turn and listen
         else:
             extra = self._hand_over("the agent got stuck in a loop of tool calls")
-        if not self.done and self.turns >= MAX_TURNS:
+        if not self.done and self.turns >= (CHAT_MAX_TURNS if chat else MAX_TURNS):
             extra = self._hand_over("the call ran too long without a result")
         model_say = " ".join(said)
         if not model_say and not extra:  # finished with tools and no words at all: never leave the line silent

@@ -118,6 +118,15 @@ TOOL_SPECS: list[dict[str, Any]] = [
 ]
 
 TOOL_SPECS += [
+    {  # free talk only (cases.py): READ-only, so it needs no identity and changes nothing
+        "type": "function",
+        "function": {
+            "name": "search_news",
+            "description": "Latest news headlines (India edition) for a topic, e.g. 'IPL', 'Mumbai rain', 'stock "
+            "market'. Empty query = today's top stories. Call it before talking about anything current.",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -251,6 +260,19 @@ class Toolbox:
         if result.get("ok"):
             self._advance_after(name)
         self.events.append(ToolEvent(name, args, result, round((time.perf_counter() - start) * 1000, 2)))
+        return result
+
+    async def search(self, args: dict[str, Any]) -> dict[str, Any]:
+        """search_news: the one tool that waits on the internet, so it is async (a sync call would freeze the voice
+        for its ~1 s). Same Rule 0 and the same log as every other tool."""
+        start = time.perf_counter()
+        if "search_news" not in self.allowed:
+            result: dict[str, Any] = {"ok": False, "error": "search_news is not a tool for this call"}
+        else:
+            from app.rescue.news import search_news
+
+            result = await search_news(str(args.get("query", "")))
+        self.events.append(ToolEvent("search_news", args, result, round((time.perf_counter() - start) * 1000, 2)))
         return result
 
     def refuse(self, name: str, args: dict[str, Any], why: str) -> dict[str, Any]:

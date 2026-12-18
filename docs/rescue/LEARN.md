@@ -558,3 +558,26 @@ setup ──Start call──► call ──End call──► outcome ──Call 
 2. *Screen state*: `screen = "setup" | "call"` is plain React state; the call itself still lives in `useLiveCall`.
 3. *Check in a real browser*: the screenshots found a bug no test would: `text-white` does nothing because the theme turns Tailwind's own colours off.
 - Check yourself: why does the "End call" button use `text-accent-ink` and not `text-white`?
+
+## Milestone: free talk with Meera (2026-12-18)
+
+**What changed, and where**
+- `backend/app/rescue/cases.py`: a 5th case, `free_talk` (kind `chat`, ref `TALK`, one tool: `search_news`).
+- `backend/app/rescue/news.py`: `search_news()` reads Google News RSS (free, no key, India edition) and returns up to 5 headlines with source and date.
+- `backend/app/rescue/agent.py`: `CHAT_PROMPT` (Meera: relaxed, answers in your language, news only from the search, at most two headlines), `CHAT_GREETING`, `CHAT_CHECK` ("रुको, देखती हूँ।", said while the search runs), up to 60 turns.
+- `backend/app/duplex/session.py`: in a chat, the voice language is picked **per sentence** (has Devanagari → Hindi, else English).
+- The keyword brain can't chat; the page warns you and asks you to pick a model.
+
+```
+you: "आज क्या खबर है?" ─► LLM ─► search_news("India") ─► Google News RSS (≈0.9 s)
+                          │  meanwhile the voice says "रुको, देखती हूँ।"
+                          └─► 2 headlines + "किसके बारे में और सुनना चाहोगे?"
+```
+
+**Measured** (DeepSeek V4.1 Flash, text over /ws/rescue, 2026-12-18): news turn 3.1 to 4.0 s total (includes the search), small-talk turn 1.3 to 1.4 s, each turn under $0.0003.
+
+**Learn this**
+1. *Tools fix "the model doesn't know today"*: the model's knowledge stops at its training date; the search tool brings in today's headlines, and the prompt says to talk only from them (grounding).
+2. *Prompt rules for voice*: long answers sound like a lecture. "At most two headlines, then ask" made the news turn shorter AND more like a conversation.
+3. *Restart after a change*: my first retest still showed the old behaviour because the server was running old code. Always rule this out first.
+- Check yourself: what happens if Google News is down? (Hint: `tests/test_free_talk.py`, the failed-search test.)

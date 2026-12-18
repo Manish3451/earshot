@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -41,6 +42,8 @@ AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
 # Said the instant the customer stops (from the cache: ~3 ms), while hearing and thinking still run: the caller knows
 # they were heard. It hides the wait, it does not remove it. INSTANT_ACK=false turns it off.
 ACK = {"en": ["Okay.", "Right.", "Mm-hm."], "hi": ["अच्छा।", "हम्म।", "जी।"]}  # rotated: one "जी।" every turn grated
+CHAT_ACK = ["हम्म।", "अच्छा!", "ओह।"]  # free talk: a friend, so no formal "जी।"
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 # Live words: while the customer talks, the audio so far is transcribed again every LIVE_EVERY_S and shown in grey.
 # Only one at a time, and none during a pause, so the final transcript (which the answer waits for) gets the GPU.
 LIVE_EVERY_S, LIVE_MIN_S = 1.2, 0.6  # 0.7 s queued live requests ahead of the early transcript (pod, 2026-12-17)
@@ -113,7 +116,9 @@ class DuplexSession:
         self.settling: asyncio.Task[None] | None = None  # after a barge-in: waits for the turn, then trims history
         self.carry: str | None = None  # half a sentence taken back: joined to the customer's next words
         self.language = call.shipment["language"]
-        self.acks = ACK["en" if self.language == "en" else "hi"] if instant_ack else []
+        self.chat = call.case is not None and call.case.kind == "chat"
+        acks = CHAT_ACK if self.chat else ACK["en" if self.language == "en" else "hi"]
+        self.acks = acks if instant_ack else []
         self.ack: str | None = self.acks[0] if self.acks else None
         self.acks_said = 0
 
@@ -385,7 +390,10 @@ class DuplexSession:
     async def _audio(self, sentence: str) -> AsyncIterator[bytes]:
         """The voice for one sentence: from the cache if this short line was made before, else made now."""
         sentence = speakable(sentence)
-        key = (type(self.speech).__name__, sentence, self.language)
+        # Free talk follows the caller's language, so each sentence is voiced in its own script's language: an
+        # English reply in English letters must not be read by the Hindi voice. The cases keep the record's language.
+        lang = ("hi" if DEVANAGARI.search(sentence) else "en") if self.chat else self.language
+        key = (type(self.speech).__name__, sentence, lang)
         if key in AUDIO_CACHE:
             AUDIO_CACHE.move_to_end(key)
             for chunk in AUDIO_CACHE[key]:
@@ -394,7 +402,7 @@ class DuplexSession:
         chunks: list[bytes] = []
         if not sentence:
             return  # only an emoji or a dash: nothing to say
-        async for chunk in self.speech.tts(sentence, self.language):
+        async for chunk in self.speech.tts(sentence, lang):
             chunks.append(chunk)
             yield chunk
         if len(sentence) <= CACHE_MAX_CHARS:  # only short, likely-to-repeat lines; whole replies stay fresh

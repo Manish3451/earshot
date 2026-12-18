@@ -16,6 +16,7 @@ const EXAMPLE: Record<string, string> = {
   cod_confirm: "If they hesitate about cash, suggest the payment link and say it is safe. Keep it under 4 replies.",
   address_fix: "Ask for the floor and the colour of the gate too, and put both in the landmark.",
   clinic_reminder: "Remind them to bring their old prescription and to come 10 minutes early.",
+  free_talk: "Be a big cricket fan who loves Mumbai street food, and tease me a little.",
 };
 const TOOL_LABEL: Record<string, string> = {
   get_slots: "look up slots",
@@ -77,6 +78,7 @@ const SHORT: Record<string, string> = {
   cod_confirm: "cash or payment link",
   address_fix: "address + landmark",
   clinic_reminder: "confirm · move · cancel",
+  free_talk: "chat · news · Hindi or English",
 };
 
 export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean }) {
@@ -98,6 +100,7 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
         ))}
       </fieldset>
       <div className="grid gap-3.5 sm:grid-cols-2">
+        {picked?.kind !== "chat" && (
         <div className="flex min-w-0 flex-col gap-2">
           <label htmlFor="call-awb" className="text-sm font-medium text-ink-2">
             Customer
@@ -110,7 +113,8 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
             ))}
           </select>
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
+        )}
+        <div className={`flex min-w-0 flex-col gap-2 ${picked?.kind === "chat" ? "sm:col-span-2" : ""}`}>
           <label htmlFor="call-model" className="text-sm font-medium text-ink-2">
             Brain
           </label>
@@ -124,6 +128,9 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
           {m && <span className="text-xs text-muted">{m.id === "keyword" ? "free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? " · tested" : " · not tested on our calls yet"}`}</span>}
         </div>
       </div>
+      {picked?.kind === "chat" && model === "keyword" && (
+        <p className="-mt-3 text-sm text-accent-2-ink">Free talk needs an AI brain: the keyword rules only know fixed sentences. Pick a model above.</p>
+      )}
       <Instructions setup={setup} disabled={disabled} plain />
     </div>
   );
@@ -199,7 +206,11 @@ function Instructions({ setup, disabled, plain }: { setup: Setup; disabled: bool
           onChange={(e) => setInstructions(e.target.value)}
         />
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <span>Always on top: check who answered, never promise before a tool says yes, never invent, hand over when unsure.</span>
+          <span>
+            {picked?.kind === "chat"
+              ? "Always on top: news only from a live search, never invented; no medical, legal or money advice."
+              : "Always on top: check who answered, never promise before a tool says yes, never invent, hand over when unsure."}
+          </span>
           <span className="font-mono">
             {instructions.length}/{MAX}
           </span>

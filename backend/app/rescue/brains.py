@@ -350,6 +350,8 @@ class KeywordBrain:
 
     # One step. Returns (sentence, None) to speak, or ("", (tool, args)) to act.
     def _decide(self, call: RescueCall) -> tuple[str, tuple[str, dict[str, Any]] | None]:
+        if call.case is not None and call.case.kind == "chat":  # rules can't chat: say so, in the case's voice
+            return ("मुझसे खुलकर बात करने के लिए ऊपर कोई AI मॉडल चुनिए। ये फ्री रूल्स सिर्फ़ तय वाक्य जानते हैं।", None)
         lang = call.shipment["language"] if call.shipment["language"] in T["greet"] else "en"
         # Hinglish is SPOKEN in Devanagari, as in the LLM prompt (agent.py): Maya 2 reads Hindi in English letters
         # flat and accented ("Maaf kijiye, samajh nahi aaya" sounded wrong on a live call, 2026-12-18).
