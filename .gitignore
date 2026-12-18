@@ -17,4 +17,4 @@ voice_try/
 # demo video: renders and raw recordings stay out of git
 video/out/
 video/node_modules/
-video/material/raw/
+video/public/material/raw/

@@ -1,0 +1,22 @@
+{
+  "name": "earshot-demo-video",
+  "private": true,
+  "description": "Earshot's 1-minute demo video, made with Remotion (React for video).",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Earshot16x9 out/earshot-16x9.mp4",
+    "render:vertical": "remotion render src/index.ts Earshot9x16 out/earshot-9x16.mp4",
+    "still": "remotion still src/index.ts Earshot16x9 out/still.png"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,13 @@
+// The videos this project can render: the same film in two shapes. Scenes read the size and lay themselves out.
+import { Composition } from "remotion";
+import { EarshotVideo, TOTAL_FRAMES } from "./Video";
+import { FPS } from "./theme";
+
+export function Root() {
+  return (
+    <>
+      <Composition id="Earshot16x9" component={EarshotVideo} durationInFrames={TOTAL_FRAMES} fps={FPS} width={1920} height={1080} />
+      <Composition id="Earshot9x16" component={EarshotVideo} durationInFrames={TOTAL_FRAMES} fps={FPS} width={1080} height={1920} />
+    </>
+  );
+}

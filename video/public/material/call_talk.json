@@ -1,0 +1,106 @@
+{
+ "start": {
+  "awb": "TALK",
+  "case": "free_talk",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "voice": "male"
+ },
+ "duration": 33.817,
+ "events": [
+  {
+   "t": 2.325,
+   "type": "turn",
+   "cost_usd": 0.0,
+   "done": false,
+   "tools": []
+  },
+  {
+   "t": 2.325,
+   "type": "agent_say",
+   "text": "हाय!",
+   "ack": false
+  },
+  {
+   "t": 2.325,
+   "type": "dms",
+   "status": "TALKING"
+  },
+  {
+   "t": 3.412,
+   "type": "agent_say",
+   "text": "मैं कबीर। बताओ, आज क्या चल रहा है?",
+   "ack": false
+  },
+  {
+   "t": 3.645,
+   "type": "timings",
+   "endpoint_wait_ms": 0,
+   "first_sentence_ms": 0.7,
+   "agent_ms": 2.7,
+   "llm_first_text_ms": 0.0,
+   "first_audio_ms": 262.5
+  },
+  {
+   "t": 7.481,
+   "type": "customer_audio",
+   "clip": "cust_5.pcm",
+   "dur": 2.235
+  },
+  {
+   "t": 10.249,
+   "type": "heard",
+   "text": "आज india में क्या ख़बर है"
+  },
+  {
+   "t": 10.249,
+   "type": "agent_say",
+   "text": "हम्म।",
+   "ack": true
+  },
+  {
+   "t": 11.582,
+   "type": "agent_say",
+   "text": "रुको, देखता हूँ।",
+   "ack": false
+  },
+  {
+   "t": 12.352,
+   "type": "turn",
+   "cost_usd": 0.000181948,
+   "done": false,
+   "tools": [
+    {
+     "name": "search_news",
+     "args": {
+      "query": ""
+     },
+     "ok": true
+    }
+   ]
+  },
+  {
+   "t": 12.403,
+   "type": "dms",
+   "status": "TALKING"
+  },
+  {
+   "t": 13.556,
+   "type": "agent_say",
+   "text": "दो बड़ी ख़बरें हैं, सुनो। रॉयटर्स के हिसाब से, इंडिया में एक कोल माइन में ब्लास्ट हुआ है, बयालीस लोगों की मौत हो गई है और फँसे मज़दूरों के लिए उम्मीद बहुत कम है। और इकॉनॉमिक टाइम्स के हिसाब से, इंडिया-ईयू FTA पर बात बन गई है, जिसे \"मदर ऑफ ऑल डील्स\" कहा जा रहा है। कौन सी ख़बर पर और सुनना चाहोगे?",
+   "ack": false
+  },
+  {
+   "t": 16.115,
+   "type": "timings",
+   "endpoint_wait_ms": 448,
+   "early_stt": true,
+   "early_stt_took_ms": 286.7,
+   "stt_ms": 0.1,
+   "ack_audio_ms": 168.3,
+   "first_sentence_ms": 1325.3,
+   "first_audio_ms": 1450.3,
+   "agent_ms": 2152.8,
+   "llm_first_text_ms": 1132.6
+  }
+ ]
+}
