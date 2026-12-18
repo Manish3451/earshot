@@ -39,6 +39,25 @@ export default function Call() {
   const [timingsOn, setTimingsOn] = useState(false);
   const [gpu, setGpu] = useState<{ switch: boolean; auto_stop_minutes: number } | null>(null);
   const [gpuStopping, setGpuStopping] = useState(false);
+  const [waking, setWaking] = useState<number | null>(null); // seconds since "Wake it" was pressed
+
+  // On Modal the GPU sleeps between calls. Each wake request waits up to 50 s on the server; ask again until it is up.
+  const wake = async () => {
+    const t0 = Date.now();
+    setWaking(0);
+    const tick = setInterval(() => setWaking(Math.round((Date.now() - t0) / 1000)), 1000);
+    try {
+      while (Date.now() - t0 < 6 * 60_000) {
+        const r = await api<{ ok: boolean }>("/api/rescue/speech?wake=true").catch(() => ({ ok: false }));
+        if (r.ok) return setVoiceUp(true);
+        await new Promise((done) => setTimeout(done, 3000)); // a fast "no" (service down): don't hammer it
+      }
+      setVoiceUp(false);
+    } finally {
+      clearInterval(tick);
+      setWaking(null);
+    }
+  };
 
   useEffect(() => {
     api<{ ok: boolean }>("/api/rescue/speech").then((r) => setVoiceUp(r.ok), () => setVoiceUp(false));
@@ -147,7 +166,16 @@ export default function Call() {
         {c.error && <p className="text-sm text-error">{c.error}</p>}
         <p className="-mt-2 text-[13px] text-muted">
           <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
-          {voiceUp === null ? "checking the voice…" : voiceUp ? "GPU live: Maya Transcribe + Maya 2" : "voice offline: start the GPU"}
+          {voiceUp === null ? "checking the voice…" : voiceUp ? "GPU live: Maya Transcribe + Maya 2" : waking !== null ? (
+            <span role="status">waking the voice… {waking} s (after a quiet spell this takes a minute or two)</span>
+          ) : (
+            <>
+              {"voice asleep · "}
+              <button type="button" onClick={wake} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
+                Wake it
+              </button>
+            </>
+          )}
           {c.brain && ` · agent: ${c.brain}`}
           {gpu?.switch && !gpuStopping && (
             <>

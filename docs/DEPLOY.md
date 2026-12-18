@@ -6,6 +6,7 @@ Two ways to run Earshot:
 |---|---|---|
 | **A. Rescue on a GPU (main)** | launcher on Render (free, always on) + everything else on one RunPod GPU pod | real: Maya Transcribe + Maya 2 |
 | B. Text-only demo | one Docker image on Render (`render.yaml`) | none (simulated or text) |
+| **C. Speech on Modal (Phase 2)** | app on Render or your Mac + speech on a Modal GPU that sleeps when idle | real: Maya Transcribe + Maya 2 |
 
 ## A. Rescue on a GPU, with a "Start GPU" button
 
@@ -71,3 +72,39 @@ One Docker image; `render.yaml` describes it. Render supports WebSockets on web 
 3. Open the site over **https**: browsers only allow the microphone on secure pages, and the app then connects with `wss://`.
 
 Local check: `docker build -t earshot . && docker run -p 8000:8000 --env-file .env earshot`.
+
+## C. Speech on Modal (Phase 2): a GPU that sleeps
+
+```
+app (Render or Mac) ──HTTPS + X-Speech-Token──► Modal: earshot-speech (L40S, 1 container max)
+                                                  Maya 2 :8080 (inside) + speech service (/stt /tts /health)
+asleep ($0) ─► first request wakes it (cold start: not timed yet) ─► sleeps after 10 idle min
+```
+
+**What it costs.** GPU seconds only while a container is awake (check Modal's pricing page for your GPU), a few cents for the image build and the one-time download, plus the Volume. The free monthly credit covers testing. Spending caps: `max_containers=1`; also set a budget limit in the Modal dashboard (Settings → Usage).
+
+### One time (you, on the Mac, from `projects/05-earshot/speech`)
+
+```bash
+uv tool install modal            # the CLI (tested with modal 1.7.1)
+modal setup                      # opens the browser to log in
+# the same token the app already uses; read from .env, never printed or typed into chat
+modal secret create earshot-speech SPEECH_TOKEN="$(grep '^SPEECH_TOKEN=' ../.env | cut -d= -f2-)"
+modal run modal_app.py::download # models → the Volume "earshot-hf-cache" (CPU only, minutes)
+modal deploy modal_app.py        # prints the URL: https://<workspace>--earshot-speech-speech-web.modal.run
+```
+
+Then in `../.env`: `SPEECH_URL=<that URL>`. Restart the app, open the live call tab, press **Wake it**.
+
+Options (set before `modal deploy`): `EARSHOT_GPU=L4` (cheaper, slower, not measured), `EARSHOT_IDLE_S=300` (sleep sooner).
+
+### Check it
+
+```bash
+modal app logs earshot-speech      # "Maya 2 up after N s" and "speech service imported after N s" = the cold start
+curl -s -H "x-speech-token: $(grep '^SPEECH_TOKEN=' ../.env | cut -d= -f2-)" <URL>/health
+```
+
+### Off
+
+`modal app stop earshot-speech` takes the endpoint down. The Volume stays (delete it with `modal volume delete earshot-hf-cache`).

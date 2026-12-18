@@ -51,8 +51,9 @@ class SpeechClient:
         out["text"] = tidy(out.get("text") or "")
         return out
 
-    async def health(self) -> dict[str, Any]:
-        r = await self.http.get(f"{self.url}/health", timeout=5.0)  # 5 s: the service may be far away (RunPod)
+    async def health(self, timeout: float = 5.0) -> dict[str, Any]:
+        # 5 s just to ask (the service may be far away); longer to wake a sleeping Modal GPU (it starts on this request)
+        r = await self.http.get(f"{self.url}/health", timeout=timeout)
         r.raise_for_status()
         return {"ok": True, **r.json()}
 
@@ -82,7 +83,7 @@ class FakeSpeech:
     async def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
         yield b"\x00\x00" * 2_400  # 100 ms at 24 kHz
 
-    async def health(self) -> dict[str, Any]:
+    async def health(self, timeout: float = 5.0) -> dict[str, Any]:
         return {"ok": True, "stt": "fake (no model)", "tts": "fake (silence)", "device": "none"}
 
     async def aclose(self) -> None:

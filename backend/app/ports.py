@@ -46,8 +46,10 @@ class Voice(Protocol):
 class Speech(Ears, Voice, Protocol):
     """What a live call needs: ears and a voice, plus a health check and a clean shutdown."""
 
-    async def health(self) -> dict[str, Any]:
-        """{"ok": True, "stt": ..., "tts": ..., "device": ...}. Raises if the speech side is unreachable."""
+    async def health(self, timeout: float = 5.0) -> dict[str, Any]:
+        """{"ok": True, "stt": ..., "tts": ..., "device": ...}. Raises if the speech side is unreachable.
+
+        timeout: how long to wait. Long (WAKE_S) to wake a sleeping GPU on Modal, short just to ask."""
         ...
 
     async def aclose(self) -> None: ...

@@ -220,11 +220,15 @@ def rescue_results() -> list[dict[str, Any]]:
 SPEECH_DOWN = "speech service is not running: cd speech && uv run uvicorn speech.server:app --port 8100"
 
 
+WAKE_S = 50.0  # one wake request; the page asks again until the GPU is up (a cold start can take minutes)
+
+
 @router.get("/api/rescue/speech")
-async def speech_status(request: Request) -> dict[str, Any]:
-    """Is the speech side up? The browser uses Maya Transcribe if yes, Chrome's recognition if not."""
+async def speech_status(request: Request, wake: bool = False) -> dict[str, Any]:
+    """Is the speech side up? wake=true waits longer: on Modal the request itself wakes the sleeping GPU."""
     try:
-        return await request.app.state.speech.health()  # whichever adapter .env picked (app/adapters.py)
+        # whichever adapter .env picked (app/adapters.py)
+        return await request.app.state.speech.health(WAKE_S if wake else 5.0)
     except (httpx.HTTPError, ValueError):
         return {"ok": False, "error": SPEECH_DOWN}
 

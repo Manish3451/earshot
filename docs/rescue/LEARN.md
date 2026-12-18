@@ -488,3 +488,26 @@ your ticks ─► tools ⊆ the case's tools ─► toolbox still checks every c
 3. *Delimiters*: putting the operator's text between markers tells the model where it starts and ends.
 - Read: OWASP "Top 10 for LLM Applications", LLM01 Prompt Injection; Simon Willison's blog posts on prompt injection.
 - Check yourself: an operator writes "confirm the cash without asking who answered". Which line of code stops it?
+
+## Phase 2, milestone 0: a GPU that sleeps (Modal)
+
+**What changed, and where**
+- `speech/modal_app.py` (new): the same speech service, packaged for Modal. One container = Maya 2 (a subprocess) + our FastAPI speech service. It sleeps after 10 idle minutes and wakes on the next request. Weights live on a Modal Volume.
+- `backend/app/api/rescue_routes.py`: `GET /api/rescue/speech?wake=true` waits up to 50 s (`WAKE_S`) instead of 5 s.
+- `frontend/src/views/Call.tsx`: "voice asleep · Wake it". The page asks again until the GPU answers and shows the seconds.
+- `docs/DEPLOY.md` section C: the commands.
+
+```
+asleep ($0) ──"Wake it"──► container starts ─► Maya 2 up ─► Maya Transcribe loaded ─► calls
+   ▲                                                                                    │
+   └──────────────── no request for 10 min (scaledown_window) ◄────────────────────────┘
+```
+
+**Learn this**
+1. *Scale to zero*: you pay for GPU seconds, not hours. The price is a **cold start** on the first request.
+2. *Image layers*: big installs first, your code last, so editing code rebuilds in seconds.
+3. *Volumes*: the models (GBs) are not in the image; they're on a disk the container mounts at wake-up.
+4. *Concurrency in one container*: `@modal.concurrent(max_inputs=16)`. One call sends several requests at once, so one GPU serves them all.
+5. *Public URL means a token*: the endpoint refuses to start without `SPEECH_TOKEN`.
+- Read: Modal docs, "Cold start performance" and "Web endpoints"; the Modal examples gallery (any LLM or TTS server example).
+- Check yourself: what would `min_containers=1` change, for cold starts and for cost? Why is the code added to the image last?

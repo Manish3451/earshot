@@ -39,8 +39,8 @@ class MixedSpeech:
     def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
         return self.voice.tts(text, language)
 
-    async def health(self) -> dict[str, Any]:
-        e, v = await self.ears.health(), await self.voice.health()
+    async def health(self, timeout: float = 5.0) -> dict[str, Any]:
+        e, v = await self.ears.health(timeout), await self.voice.health(timeout)
         return {**e, "ok": bool(e.get("ok") and v.get("ok")), "tts": v.get("tts")}
 
     async def aclose(self) -> None:
