@@ -123,7 +123,7 @@ async def test_unclear_address_is_fixed_then_rebooked():
             "Haan, kar do.",
         ],
     )
-    assert "landmark" in said[1].lower()  # it asked for the full address and a landmark
+    assert "लैंडमार्क" in said[1]  # it asked for the full address and a landmark (Hinglish is spoken in Devanagari)
     s = shipment(call)
     assert s["status"] == "RESCHEDULED" and "petrol pump" in s["landmark"].lower()
 
@@ -261,3 +261,13 @@ def test_the_case_list_says_which_tools_can_be_unticked():
 def test_the_page_can_ask_which_brain_answers():
     with TestClient(app) as c:
         assert c.get("/api/rescue/brain").json()["simulated"] is True  # tests run the keyword brain
+
+
+async def test_today_is_understood_and_the_real_days_offered():
+    """Live call, 2026-12-18: "आज।" counted as a miss, and the agent handed the call to a human."""
+    call = new_call("AWB1001", "failed_delivery")
+    said = await talk(call, ["Haan, main Rahul.", "आज भेज दीजिए।", "आज।", "Kal shaam.", "Haan."])
+    assert "कल भेजें या परसों" in said[2] and "कल भेजें या परसों" in said[3]
+    assert not any("टीम" in x for x in said)  # no hand-over
+    assert shipment(call)["status"] == "RESCHEDULED"
+    assert all("रहा हूँ" not in x for x in said)  # the voice is a woman's

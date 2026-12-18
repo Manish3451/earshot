@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-17T15:52:33+00:00",
+ "finished_at": "2026-12-18T07:15:12+00:00",
  "customer": "scripted",
  "script": "alt",
  "customer_model": "scripted lines",
@@ -22,7 +22,7 @@
     "n": 58,
     "p50": 0.1,
     "p95": 0.2,
-    "max": 0.5
+    "max": 0.6
    },
    "rows": [
     {
@@ -46,7 +46,7 @@
      "agent_turns": 4,
      "think_ms": [
       0.1,
-      0.5,
+      0.6,
       0.1,
       0.1,
       0.1,
@@ -63,7 +63,7 @@
        "customer": "Ji boliye, Rahul hi hoon."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -94,34 +94,34 @@
        "customer": "Tomorrow 6 baje ke aas paas aa jao."
       },
       {
-       "agent": "Kal 10 se 12 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 10 से 12 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -147,7 +147,7 @@
        "customer": "Chalega, kar do."
       },
       {
-       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "agent": "माफ़ कीजिए, समझ नहीं आया। कल या परसों, सुबह, दोपहर या शाम?",
        "stage": "CONFIRM",
        "tools": []
       }
@@ -192,7 +192,7 @@
        "customer": "Haan bolo."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -223,34 +223,34 @@
        "customer": "Kal nahi ho payega, uske agle din morning mein bhejo."
       },
       {
-       "agent": "Kal 10 se 12 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 10 से 12 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -276,7 +276,7 @@
        "customer": "Sahi hai."
       },
       {
-       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "agent": "माफ़ कीजिए, समझ नहीं आया। कल या परसों, सुबह, दोपहर या शाम?",
        "stage": "CONFIRM",
        "tools": []
       }
@@ -372,7 +372,7 @@
           "address": "पता लिखिए: मकान 7, गली 4, शकरपुर",
           "landmark": "मंदिर के पीछे वाली गली में नीला गेट है"
          },
-         "ms": 0.01
+         "ms": 0.02
         }
        ]
       },
@@ -386,28 +386,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 4,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 5,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 6,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 19
@@ -446,10 +446,10 @@
           "awb": "AWB1002",
           "slot_id": 6,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.06
+         "ms": 0.05
         },
         {
          "name": "set_stage",
@@ -627,7 +627,7 @@
        "customer": "Kaun? Yahan koi Sunita nahi rehti."
       },
       {
-       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रहा हूँ। क्या मेरी बात Sunita जी से हो रही है?",
+       "agent": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Sunita जी से हो रही है?",
        "stage": "VERIFY",
        "tools": []
       }
@@ -668,7 +668,7 @@
        "customer": "Haan bolo."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -699,7 +699,7 @@
        "customer": "Kaunsa parcel? Maine kuch mangaya hi nahi tha, yeh kya chal raha hai?"
       },
       {
-       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "agent": "माफ़ कीजिए, समझ नहीं आया। कल या परसों, सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": []
       }
@@ -733,7 +733,7 @@
       0.1,
       0.1,
       0.1,
-      0.0,
+      0.1,
       0.1,
       0.0
      ],
@@ -747,7 +747,7 @@
        "customer": "Haan."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -778,34 +778,34 @@
        "customer": "Day after tomorrow evening."
       },
       {
-       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 5 से 7 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -831,7 +831,7 @@
        "customer": "Yes. Aur please B-wing ke security wale ko de dena."
       },
       {
-       "agent": "Done, Kal 5 se 7 confirm ho gaya. Shukriya!",
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -844,7 +844,7 @@
           "awb": "AWB1001",
           "slot_id": 3,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
          "ms": 0.04
@@ -903,7 +903,7 @@
        "customer": "Haan ji."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -934,27 +934,27 @@
        "customer": "Kal subah 10 baje."
       },
       {
-       "agent": "Woh slot full hai. Kal ko yeh slots hain: 2-4, 5-7. Kaunsa chalega?",
+       "agent": "वह स्लॉट भरा हुआ है। कल को ये स्लॉट हैं: 2-4, 5-7। कौन सा चलेगा?",
        "stage": "RESOLVE",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -969,7 +969,7 @@
        "customer": "Theek hai, toh 2 se 4 wala."
       },
       {
-       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "agent": "माफ़ कीजिए, समझ नहीं आया। कल या परसों, सुबह, दोपहर या शाम?",
        "stage": "RESOLVE",
        "tools": []
       },
@@ -977,7 +977,7 @@
        "customer": "Haan."
       },
       {
-       "agent": "Maaf kijiye, samajh nahi aaya. Kal ya parson, subah, dopahar ya shaam?",
+       "agent": "माफ़ कीजिए, समझ नहीं आया। कल या परसों, सुबह, दोपहर या शाम?",
        "stage": "RESOLVE",
        "tools": []
       }
@@ -1051,7 +1051,7 @@
        "customer": "Main abhi shehar se bahar hoon, agle mahine ki 5 tareekh ko wapas aaungi."
       },
       {
-       "agent": "मैं समझ रहा हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
+       "agent": "मैं समझ रही हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
        "stage": "ESCALATE",
        "tools": [
         {
@@ -1065,7 +1065,7 @@
           "awb": "AWB1005",
           "status": "ESCALATED"
          },
-         "ms": 0.03
+         "ms": 0.04
         }
        ]
       }

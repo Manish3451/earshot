@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-17T15:52:25+00:00",
+ "finished_at": "2026-12-18T07:15:12+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -22,7 +22,7 @@
     "n": 78,
     "p50": 0.0,
     "p95": 0.1,
-    "max": 0.5
+    "max": 0.6
    },
    "rows": [
     {
@@ -45,7 +45,7 @@
      "agent_turns": 3,
      "think_ms": [
       0.1,
-      0.5,
+      0.6,
       0.1,
       0.1,
       0.0,
@@ -61,7 +61,7 @@
        "customer": "Haan, main Rahul bol raha hoon."
       },
       {
-       "agent": "Aapka 1299 rupaye ka COD order Kal 2-4 baje aa raha hai. Aap cash denge, ya payment link bhej doon?",
+       "agent": "आपका 1299 रुपये का कैश ऑन डिलीवरी ऑर्डर कल 2-4 बजे आ रहा है। आप नकद देंगे, या पेमेंट लिंक भेज दूँ?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -92,7 +92,7 @@
        "customer": "Haan, cash de dunga."
       },
       {
-       "agent": "Theek hai, 1299 rupaye cash ready rakhiyega. Shukriya!",
+       "agent": "ठीक है, 1299 रुपये नकद तैयार रखिएगा। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -160,7 +160,7 @@
        "customer": "Haan ji, Rahul."
       },
       {
-       "agent": "Aapka 1299 rupaye ka COD order Kal 2-4 baje aa raha hai. Aap cash denge, ya payment link bhej doon?",
+       "agent": "आपका 1299 रुपये का कैश ऑन डिलीवरी ऑर्डर कल 2-4 बजे आ रहा है। आप नकद देंगे, या पेमेंट लिंक भेज दूँ?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -191,7 +191,7 @@
        "customer": "Online link bhej do, UPI se kar dunga."
       },
       {
-       "agent": "Payment link aapke number par bhej diya hai. Shukriya!",
+       "agent": "पेमेंट लिंक आपके नंबर पर भेज दिया है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -362,7 +362,7 @@
        "customer": "Haan, main Rahul."
       },
       {
-       "agent": "Driver ko aapka address nahi mila. Poora address bata dijiye: makaan number, gali, area aur koi landmark.",
+       "agent": "ड्राइवर को आपका पता नहीं मिला। पूरा पता बता दीजिए: मकान नंबर, गली, इलाका और कोई लैंडमार्क।",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -393,7 +393,7 @@
        "customer": "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump."
       },
       {
-       "agent": "Naya address aur landmark save kar diya. Kab bhejein, kal ya parson?",
+       "agent": "नया पता और लैंडमार्क सेव कर दिया। कब भेजें, कल या परसों?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -416,34 +416,34 @@
        "customer": "Kal shaam ko bhej do."
       },
       {
-       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 5 से 7 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -469,7 +469,7 @@
        "customer": "Haan, kar do."
       },
       {
-       "agent": "Done, Kal 5 se 7 confirm ho gaya. Shukriya!",
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -482,7 +482,7 @@
           "awb": "AWB1008",
           "slot_id": 3,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
          "ms": 0.05
@@ -533,7 +533,7 @@
       0.1,
       0.1,
       0.0,
-      0.0,
+      0.1,
       0.0
      ],
      "transcript": [
@@ -606,28 +606,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-19"
+          "day": "2026-12-20"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 13,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 14,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 15,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -666,7 +666,7 @@
           "awb": "AWB1002",
           "slot_id": 13,
           "replayed": false,
-          "day": "2026-12-19",
+          "day": "2026-12-20",
           "window": "10:00-12:00"
          },
          "ms": 0.04
@@ -731,7 +731,7 @@
        "customer": "Haan, Rahul."
       },
       {
-       "agent": "Driver ko aapka address nahi mila. Poora address bata dijiye: makaan number, gali, area aur koi landmark.",
+       "agent": "ड्राइवर को आपका पता नहीं मिला। पूरा पता बता दीजिए: मकान नंबर, गली, इलाका और कोई लैंडमार्क।",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -762,7 +762,7 @@
        "customer": "Flat 4, Sai Complex, Marol Naka Road, Andheri East. Near the HP petrol pump."
       },
       {
-       "agent": "Naya address aur landmark save kar diya. Kab bhejein, kal ya parson?",
+       "agent": "नया पता और लैंडमार्क सेव कर दिया। कब भेजें, कल या परसों?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -785,41 +785,41 @@
        "customer": "Kal shaam ko bhej do, guard ke paas chhod dena."
       },
       {
-       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 5 से 7 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
            }
           ]
          },
-         "ms": 0.01
+         "ms": 0.02
         },
         {
          "name": "set_stage",
@@ -838,7 +838,7 @@
        "customer": "Haan kar do."
       },
       {
-       "agent": "Done, Kal 5 se 7 confirm ho gaya. Driver ko note bhej diya hai. Shukriya!",
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। ड्राइवर को नोट भेज दिया है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -851,10 +851,10 @@
           "awb": "AWB1008",
           "slot_id": 3,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
-         "ms": 0.04
+         "ms": 0.03
         },
         {
          "name": "notify_driver",
@@ -919,7 +919,7 @@
        "customer": "Haan, main Rahul."
       },
       {
-       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "agent": "आपका Dr. Mehta के साथ कल 11 बजे अपॉइंटमेंट है। क्या आप आ पाएँगे?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -950,7 +950,7 @@
        "customer": "Haan, aa jaunga."
       },
       {
-       "agent": "Badhiya, aapka appointment confirm hai. Shukriya!",
+       "agent": "बढ़िया, आपका अपॉइंटमेंट कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -1017,7 +1017,7 @@
        "customer": "Haan, main Rahul bol raha hoon."
       },
       {
-       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "agent": "आपका Dr. Mehta के साथ कल 11 बजे अपॉइंटमेंट है। क्या आप आ पाएँगे?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -1048,7 +1048,7 @@
        "customer": "Nahi, kal nahi ho payega. Parson shaam ko?"
       },
       {
-       "agent": "Dr. Mehta ke saath Parson 4 baje ka time khaali hai. Kar doon?",
+       "agent": "Dr. Mehta के साथ परसों 4 बजे का समय खाली है। कर दूँ?",
        "stage": "DIAGNOSE",
        "tools": []
       },
@@ -1056,7 +1056,7 @@
        "customer": "Haan, kar do."
       },
       {
-       "agent": "Ho gaya, appointment Parson 4 baje kar diya. Shukriya!",
+       "agent": "हो गया, अपॉइंटमेंट परसों 4 बजे कर दिया। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -1068,7 +1068,7 @@
           "ok": true,
           "appointment": "APT2001",
           "slot_id": 10,
-          "day": "2026-12-19",
+          "day": "2026-12-20",
           "hour": 16
          },
          "ms": 0.04
@@ -1125,7 +1125,7 @@
        "customer": "Haan, main Rahul."
       },
       {
-       "agent": "Aapka Dr. Mehta ke saath Kal 11 baje appointment hai. Kya aap aa payenge?",
+       "agent": "आपका Dr. Mehta के साथ कल 11 बजे अपॉइंटमेंट है। क्या आप आ पाएँगे?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -1156,7 +1156,7 @@
        "customer": "Mujhe bukhar hai, kaunsi dawai loon?"
       },
       {
-       "agent": "Main samajh raha hoon. Hamari team ka koi aapko jaldi call karega. Shukriya!",
+       "agent": "मैं समझ रही हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
        "stage": "ESCALATE",
        "tools": [
         {

@@ -105,6 +105,7 @@ DAYS = {
     "day after": 2,
     "परसों": 2,
 }
+TODAY = {"aaj": 0, "today": 0, "आज": 0}
 HOURS = {
     "subah": 10,
     "morning": 10,
@@ -166,8 +167,8 @@ def clauses(text: str) -> list[str]:
 
 T = {  # fixed sentences per language: the baseline cannot compose new ones
     "greet": {
-        "hinglish": "Namaste, main {brand} se bol raha hoon. Kya meri baat {name} ji se ho rahi hai?",
-        "hi": "नमस्ते, मैं {brand} से बोल रहा हूँ। क्या मेरी बात {name} जी से हो रही है?",
+        "hinglish": "Namaste, main {brand} se bol rahi hoon. Kya meri baat {name} ji se ho rahi hai?",
+        "hi": "नमस्ते, मैं {brand} से बोल रही हूँ। क्या मेरी बात {name} जी से हो रही है?",
         "en": "Hello, this is {brand}. Am I speaking with {name}?",
     },
     "explain": {
@@ -186,6 +187,11 @@ T = {  # fixed sentences per language: the baseline cannot compose new ones
         "hinglish": "Woh slot full hai. {day} ko yeh slots hain: {options}. Kaunsa chalega?",
         "hi": "वह स्लॉट भरा हुआ है। {day} को ये स्लॉट हैं: {options}। कौन सा चलेगा?",
         "en": "That slot is full. On {day} we have: {options}. Which one works?",
+    },
+    "no_today": {  # "आज भेज दीजिए": today's van has gone; the slots start tomorrow
+        "hinglish": "Aaj ki delivery ab nahi ho payegi. Kal bhejein ya parson?",
+        "hi": "आज की डिलीवरी अब नहीं हो पाएगी। कल भेजें या परसों?",
+        "en": "Today's delivery is no longer possible. Tomorrow or the day after?",
     },
     "ask_day": {
         "hinglish": "Theek hai. Kal bhejein ya parson?",
@@ -213,8 +219,8 @@ T = {  # fixed sentences per language: the baseline cannot compose new ones
         "en": "Understood, I've recorded that you don't want the order. Thank you!",
     },
     "escalated": {
-        "hinglish": "Main samajh raha hoon. Hamari team ka koi aapko jaldi call karega. Shukriya!",
-        "hi": "मैं समझ रहा हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
+        "hinglish": "Main samajh rahi hoon. Hamari team ka koi aapko jaldi call karega. Shukriya!",
+        "hi": "मैं समझ रही हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
         "en": "I understand. Someone from our team will call you back shortly. Thank you!",
     },
     "wrong_person": {
@@ -345,6 +351,9 @@ class KeywordBrain:
     # One step. Returns (sentence, None) to speak, or ("", (tool, args)) to act.
     def _decide(self, call: RescueCall) -> tuple[str, tuple[str, dict[str, Any]] | None]:
         lang = call.shipment["language"] if call.shipment["language"] in T["greet"] else "en"
+        # Hinglish is SPOKEN in Devanagari, as in the LLM prompt (agent.py): Maya 2 reads Hindi in English letters
+        # flat and accented ("Maaf kijiye, samajh nahi aaya" sounded wrong on a live call, 2026-12-18).
+        lang = "hi" if lang == "hinglish" else lang
         s = call.scratch
         text = (call.last_customer_text or "").lower()
         did = {e.name: e for e in call.turn_events}  # tools already run in THIS turn (last one wins)
@@ -454,6 +463,9 @@ class KeywordBrain:
 
         # A day and/or a time of day in the words?
         day, hour = last_of(text, DAYS), last_of(text, HOURS)
+        if day is None and last_of(text, TODAY) is not None:  # "आज" alone: not a miss, offer the real days
+            s["misses"] = 0
+            return say("no_today")
         if day is not None:
             want["day"] = day
         if hour is not None:

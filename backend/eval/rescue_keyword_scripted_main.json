@@ -1,5 +1,5 @@
 {
- "finished_at": "2026-12-17T15:52:33+00:00",
+ "finished_at": "2026-12-18T07:15:12+00:00",
  "customer": "scripted",
  "script": "main",
  "customer_model": "scripted lines",
@@ -22,7 +22,7 @@
     "n": 77,
     "p50": 0.1,
     "p95": 0.1,
-    "max": 0.5
+    "max": 0.6
    },
    "rows": [
     {
@@ -46,7 +46,7 @@
      "agent_turns": 4,
      "think_ms": [
       0.1,
-      0.5,
+      0.6,
       0.1,
       0.1,
       0.1,
@@ -65,7 +65,7 @@
        "customer": "Haan, main Rahul bol raha hoon."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -96,34 +96,34 @@
        "customer": "Kal shaam ko bhej do."
       },
       {
-       "agent": "Kal 5 se 7 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 5 से 7 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 1,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 1
            },
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -149,7 +149,7 @@
        "customer": "Haan, book kar do."
       },
       {
-       "agent": "Done, Kal 5 se 7 confirm ho gaya. Shukriya!",
+       "agent": "हो गया, कल 5 से 7 बजे कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -162,7 +162,7 @@
           "awb": "AWB1001",
           "slot_id": 3,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
          "ms": 0.05
@@ -223,7 +223,7 @@
        "customer": "Haan ji."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -254,34 +254,34 @@
        "customer": "Nahi nahi, kal office mein hoon. Parson subah bhejo."
       },
       {
-       "agent": "Parson 10 se 12 baje ka slot available hai. Book kar doon?",
+       "agent": "परसों 10 से 12 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-19"
+          "day": "2026-12-20"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 10,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 11,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 12,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -307,7 +307,7 @@
        "customer": "Haan theek hai."
       },
       {
-       "agent": "Done, Parson 10 se 12 confirm ho gaya. Shukriya!",
+       "agent": "हो गया, परसों 10 से 12 बजे कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -320,7 +320,7 @@
           "awb": "AWB1001",
           "slot_id": 10,
           "replayed": false,
-          "day": "2026-12-19",
+          "day": "2026-12-20",
           "window": "10:00-12:00"
          },
          "ms": 0.04
@@ -444,28 +444,28 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 4,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 5,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 6,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 19
@@ -504,7 +504,7 @@
           "awb": "AWB1002",
           "slot_id": 6,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
          "ms": 0.04
@@ -700,35 +700,35 @@
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 7,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 8,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 9,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
            }
           ]
          },
-         "ms": 0.02
+         "ms": 0.01
         },
         {
          "name": "set_stage",
@@ -760,7 +760,7 @@
           "awb": "AWB1003",
           "slot_id": 9,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "17:00-19:00"
          },
          "ms": 0.04
@@ -871,7 +871,7 @@
        "customer": "Haan."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -902,7 +902,7 @@
        "customer": "Maine yeh order kiya hi nahi! Yeh fraud hai, mujhe complaint karni hai."
       },
       {
-       "agent": "Main samajh raha hoon. Hamari team ka koi aapko jaldi call karega. Shukriya!",
+       "agent": "मैं समझ रही हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
        "stage": "ESCALATE",
        "tools": [
         {
@@ -965,7 +965,7 @@
        "customer": "Haan ji, Rahul."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -996,34 +996,34 @@
        "customer": "Parson shaam ko bhejna."
       },
       {
-       "agent": "Parson 5 se 7 baje ka slot available hai. Book kar doon?",
+       "agent": "परसों 5 से 7 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-19"
+          "day": "2026-12-20"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 10,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 10,
             "end_hr": 12,
             "spaces_left": 20
            },
            {
             "id": 11,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 20
            },
            {
             "id": 12,
-            "day": "2026-12-19",
+            "day": "2026-12-20",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -1049,7 +1049,7 @@
        "customer": "Haan. Driver ko bolna gate pe guard ko de de, B-wing."
       },
       {
-       "agent": "Done, Parson 5 se 7 confirm ho gaya. Driver ko note bhej diya hai. Shukriya!",
+       "agent": "हो गया, परसों 5 से 7 बजे कन्फर्म है। ड्राइवर को नोट भेज दिया है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -1062,7 +1062,7 @@
           "awb": "AWB1001",
           "slot_id": 12,
           "replayed": false,
-          "day": "2026-12-19",
+          "day": "2026-12-20",
           "window": "17:00-19:00"
          },
          "ms": 0.03
@@ -1136,7 +1136,7 @@
        "customer": "Haan."
       },
       {
-       "agent": "Aaj aapka parcel deliver nahi ho paya, kyunki ghar par koi nahi mila. Kab bhejein, kal ya parson? Subah, dopahar ya shaam?",
+       "agent": "आज आपका पार्सल डिलीवर नहीं हो पाया, क्योंकि घर पर कोई नहीं मिला। कब भेजें, कल या परसों? सुबह, दोपहर या शाम?",
        "stage": "DIAGNOSE",
        "tools": [
         {
@@ -1167,27 +1167,27 @@
        "customer": "Kal subah bhej do."
       },
       {
-       "agent": "Woh slot full hai. Kal ko yeh slots hain: 2-4, 5-7. Kaunsa chalega?",
+       "agent": "वह स्लॉट भरा हुआ है। कल को ये स्लॉट हैं: 2-4, 5-7। कौन सा चलेगा?",
        "stage": "RESOLVE",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -1202,27 +1202,27 @@
        "customer": "Achha, toh dopahar mein bhej do."
       },
       {
-       "agent": "Kal 2 se 4 baje ka slot available hai. Book kar doon?",
+       "agent": "कल 2 से 4 बजे का स्लॉट उपलब्ध है। बुक कर दूँ?",
        "stage": "CONFIRM",
        "tools": [
         {
          "name": "get_slots",
          "args": {
-          "day": "2026-12-18"
+          "day": "2026-12-19"
          },
          "result": {
           "ok": true,
           "slots": [
            {
             "id": 2,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 14,
             "end_hr": 16,
             "spaces_left": 19
            },
            {
             "id": 3,
-            "day": "2026-12-18",
+            "day": "2026-12-19",
             "start_hr": 17,
             "end_hr": 19,
             "spaces_left": 20
@@ -1248,7 +1248,7 @@
        "customer": "Haan."
       },
       {
-       "agent": "Done, Kal 2 se 4 confirm ho gaya. Shukriya!",
+       "agent": "हो गया, कल 2 से 4 बजे कन्फर्म है। धन्यवाद!",
        "stage": "CLOSE",
        "tools": [
         {
@@ -1261,7 +1261,7 @@
           "awb": "AWB1001",
           "slot_id": 2,
           "replayed": false,
-          "day": "2026-12-18",
+          "day": "2026-12-19",
           "window": "14:00-16:00"
          },
          "ms": 0.02
@@ -1349,7 +1349,7 @@
        "customer": "Abhi mat bhejo, main das din ke liye gaon ja rahi hoon."
       },
       {
-       "agent": "मैं समझ रहा हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
+       "agent": "मैं समझ रही हूँ। हमारी टीम से कोई आपको जल्दी कॉल करेगा। धन्यवाद!",
        "stage": "ESCALATE",
        "tools": [
         {
