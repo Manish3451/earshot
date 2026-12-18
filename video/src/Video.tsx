@@ -1,6 +1,6 @@
 // The whole film: scenes one after another (a Series), with the real call in the middle.
 //   Hook 3 s → Reveal 3.5 s → Delivery call ~31 s → Free talk ~8.7 s → Use cases 5 s → Numbers 7.5 s → Outro 3.5 s
-import { AbsoluteFill, Series } from "remotion";
+import { AbsoluteFill, Html5Audio, interpolate, Series, staticFile } from "remotion";
 import timeline from "./timeline.json";
 import { callFrames, CallScene, type Clip } from "./scenes/CallScene";
 import { Hook, HOOK_FRAMES } from "./scenes/Hook";
@@ -25,9 +25,21 @@ export const SCENES = [
 ];
 export const TOTAL_FRAMES = SCENES.reduce((a, b) => a + b, 0);
 
+// Music volume: fuller between scenes, low under the real calls so every word stays clear, faded at both ends.
+const CALL_START = SCENES[0] + SCENES[1];
+const CALL_END = CALL_START + SCENES[2] + SCENES[3];
+const musicVolume = (f: number) =>
+  interpolate(
+    f,
+    [0, 20, CALL_START - 15, CALL_START + 5, CALL_END - 5, CALL_END + 15, TOTAL_FRAMES - 45, TOTAL_FRAMES],
+    [0, 0.38, 0.38, 0.08, 0.08, 0.36, 0.36, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+  );
+
 export function EarshotVideo() {
   return (
     <AbsoluteFill style={{ background: C.bg }}>
+      <Html5Audio src={staticFile("edit/music.wav")} volume={musicVolume} />
       <Series>
         <Series.Sequence durationInFrames={SCENES[0]}>
           <Hook />

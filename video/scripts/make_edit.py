@@ -20,7 +20,7 @@ FPS, SR, JOIN_GAP, FADE = 30, 24_000, 0.22, 0.03
 # (start, end) seconds in the recording. Lines: (start, end, who, Hindi as spoken, English translation).
 CUTS = {
     "delivery": {
-        "segments": [(3.60, 9.85), (24.70, 35.90), (36.45, 47.60)],
+        "segments": [(3.60, 9.85), (24.70, 35.90), (36.45, 40.45), (41.95, 47.60)],  # 40.45–41.95: silence while reschedule() runs
         "lines": [
             (3.83, 6.99, "agent", "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ।", "Hello, this is Earshot Delivery calling."),
             (7.30, 9.65, "agent", "क्या मेरी बात राहुल जी से हो रही है?", "Am I speaking with Rahul?"),

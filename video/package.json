@@ -4,8 +4,8 @@
   "description": "Earshot's 1-minute demo video, made with Remotion (React for video).",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Earshot16x9 out/earshot-16x9.mp4",
-    "render:vertical": "remotion render src/index.ts Earshot9x16 out/earshot-9x16.mp4",
+    "render": "./scripts/finish.sh Earshot16x9 earshot-16x9",
+    "render:vertical": "./scripts/finish.sh Earshot9x16 earshot-9x16",
     "still": "remotion still src/index.ts Earshot16x9 out/still.png"
   },
   "dependencies": {
