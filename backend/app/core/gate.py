@@ -6,6 +6,9 @@
 
 The code comes as "Authorization: Bearer <code>" (fetch) or "?code=<code>" (a WebSocket cannot set headers).
 ACCESS_CODE empty (local development): the gate is open. ASGI middleware, so it sees WebSockets too.
+
+With Supabase on (M3), the "code" is the person's login token instead, checked by auth.Verifier, and the user it
+belongs to is put on the request (request.state.user / ws.state.user) for the call log and the daily limit.
 """
 
 from __future__ import annotations
@@ -15,7 +18,9 @@ import time
 from typing import Any
 from urllib.parse import parse_qs
 
-OPEN = ("/api/health", "/api/activity")
+from anyio import to_thread
+
+OPEN = ("/api/health", "/api/activity", "/api/auth/config")  # auth/config: how to log in (public values only)
 
 
 class Activity:
@@ -33,15 +38,20 @@ class Activity:
 
 
 class Gate:
-    def __init__(self, app: Any, code: str, activity: Activity):
-        self.app, self.code, self.activity = app, code, activity
+    def __init__(self, app: Any, code: str, activity: Activity, verifier: Any = None):
+        self.app, self.code, self.activity, self.verifier = app, code, activity, verifier
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         kind, path = scope["type"], scope.get("path", "")
         guarded = kind in ("http", "websocket") and (path.startswith("/ws/") or path.startswith("/api/"))
         if not guarded or path in OPEN:
             return await self.app(scope, receive, send)
-        if self.code and not self._allowed(scope):
+        if self.verifier is not None:  # Supabase login: a valid token from an invited user, or nothing
+            user = await self._user(scope)
+            if user is None:
+                return await self._refuse(kind, send)
+            scope.setdefault("state", {})["user"] = user
+        elif self.code and not self._allowed(scope):
             if kind == "websocket":
                 return await send({"type": "websocket.close", "code": 4401})
             await send(
@@ -58,9 +68,25 @@ class Gate:
             self.activity.calls -= 1
             self.activity.touch()
 
-    def _allowed(self, scope: dict) -> bool:
+    @staticmethod
+    def _given(scope: dict) -> str:
         headers = dict(scope.get("headers") or [])
         given = headers.get(b"authorization", b"").decode().removeprefix("Bearer ").strip()
         if not given:
             given = (parse_qs(scope.get("query_string", b"").decode()).get("code") or [""])[0]
+        return given
+
+    def _allowed(self, scope: dict) -> bool:
+        given = self._given(scope)
         return bool(given) and secrets.compare_digest(given.encode(), self.code.encode())
+
+    async def _user(self, scope: dict) -> Any:
+        given = self._given(scope)
+        return await to_thread.run_sync(self.verifier.verify, given) if given else None
+
+    @staticmethod
+    async def _refuse(kind: str, send: Any) -> None:
+        if kind == "websocket":
+            return await send({"type": "websocket.close", "code": 4401})
+        await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"application/json")]})
+        await send({"type": "http.response.body", "body": b'{"detail":"login needed"}'})

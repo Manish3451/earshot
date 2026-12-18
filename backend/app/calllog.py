@@ -74,7 +74,8 @@ class CallLog:
         with self.lock, self.db:
             return self.db.execute(sql, args).lastrowid or 0
 
-    def start(self, awb: str, customer: str, language: str, brain: str) -> str:
+    def start(self, awb: str, customer: str, language: str, brain: str, **extra: Any) -> str:
+        # extra (user_id, case_id, voice): only the Supabase log (supabase_log.py) keeps them; this one is local
         call_id = uuid.uuid4().hex[:12]
         self._write(
             "INSERT INTO calls (id, started_at, awb, customer, language, brain) VALUES (?, ?, ?, ?, ?, ?)",
@@ -103,6 +104,20 @@ class CallLog:
     def recent(self, limit: int = 50) -> list[dict[str, Any]]:
         rows = self.db.execute("SELECT * FROM calls ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,))
         return [dict(r) for r in rows]
+
+    # The same reads as SupabaseCallLog, so the routes need not know which log they have. Locally there is one
+    # person (you), so user_id is not used, and there is no daily limit.
+    async def recent_for(self, limit: int = 50, user_id: str | None = None) -> list[dict[str, Any]]:
+        return self.recent(limit)
+
+    async def get_for(self, call_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        return self.get(call_id)
+
+    async def calls_today(self, user_id: str) -> int:
+        return 0
+
+    async def aclose(self) -> None:
+        return None
 
     def get(self, call_id: str) -> dict[str, Any] | None:
         row = self.db.execute("SELECT * FROM calls WHERE id = ?", (call_id,)).fetchone()

@@ -142,7 +142,7 @@ export function useLiveCall() {
       sock.binaryType = "arraybuffer";
       sock.onmessage = onMessage;
       sock.onclose = (ev) => {
-        if (ev.code === 4401 || ev.code === 1006) setError((e) => e ?? (ev.code === 4401 ? "Passcode needed: reload the page and enter it." : null));
+        if (ev.code === 4401 || ev.code === 1006) setError((e) => e ?? (ev.code === 4401 ? "Not signed in: reload the page and sign in again." : null));
         setState((s) => (s === "ended" ? s : "idle"));
       };
       await new Promise<void>((ok, fail) => {

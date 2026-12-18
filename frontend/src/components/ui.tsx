@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useReducer } from "react";
 
 /** App shell: a top bar with the wordmark and lowercase tab pills. The tab lives in the URL hash. */
-export function Shell(props: { title: string; tagline: string; tabs: string[]; tab: string; onTab: (t: string) => void; children: ReactNode }) {
+export function Shell(props: { title: string; tagline: string; tabs: string[]; tab: string; onTab: (t: string) => void; account?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 bg-paper/90 backdrop-blur">
@@ -13,13 +13,16 @@ export function Shell(props: { title: string; tagline: string; tabs: string[]; t
             </a>
             <p className="mt-1 text-[13px] text-muted">{props.tagline}</p>
           </div>
-          <nav role="tablist" aria-label="sections" className="flex gap-1 overflow-x-auto">
-            {props.tabs.map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={props.tab === t} onClick={() => props.onTab(t)} className="tab">
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </nav>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <nav role="tablist" aria-label="sections" className="flex gap-1 overflow-x-auto">
+              {props.tabs.map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={props.tab === t} onClick={() => props.onTab(t)} className="tab">
+                  {t.charAt(0).toUpperCase() + t.slice(1)}
+                </button>
+              ))}
+            </nav>
+            {props.account}
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-[1440px] px-4 py-6 md:px-10">{props.children}</main>

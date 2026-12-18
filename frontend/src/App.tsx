@@ -1,3 +1,4 @@
+import { AccountBadge } from "./components/AccountBadge";
 import { Lock } from "./components/Lock";
 import { Shell, useHashTab } from "./components/ui";
 import { HOME_EVENT, leaveOk } from "./lib/leave";
@@ -18,6 +19,7 @@ export default function App() {
         tagline="Phone calls handled by voice: deliveries, payments, appointments"
         tabs={TABS}
         tab={tab}
+        account={<AccountBadge />}
         onTab={(t) => {
           if (t === tab) return window.dispatchEvent(new Event(HOME_EVENT)); // same tab again: back to its start
           if (leaveOk()) setTab(t);

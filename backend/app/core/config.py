@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     instant_ack: bool = True
     access_code: SecretStr | None = None  # public deploy: callers need this code (empty = open, for local use)
     call_log_db: str = "data/calls.db"  # every live call is saved here (":memory:" = forget on restart)
+    # Supabase (M3): Google login (invite-only) + the call log in Postgres. All three set: the login replaces the
+    # access code and calls are saved per user in Supabase. Empty: the code (or nothing) and the SQLite log above.
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""  # public by design: the browser uses it for the Google login
+    supabase_secret_key: SecretStr | None = None  # NOT public: the server writes the call log with it
+    daily_call_limit: int = 20  # live calls one person may start per day (India time); text calls are not counted
+
+    @property
+    def supabase_on(self) -> bool:
+        return bool(self.supabase_url and self.supabase_publishable_key and self.supabase_secret_key)
+
     smart_turn: bool = True  # an unfinished-sounding sentence ("…और") waits up to 1.2 s instead of 400 ms
     # Words on screen while the customer speaks. Off: each live transcription shares the GPU with the one that ends
     # the turn (pod, 2026-12-17: that one took 625 ms with live words, 258 ms without). LIVE_WORDS=true turns it on.

@@ -86,6 +86,11 @@ async def duplex(ws: WebSocket) -> None:
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})
                     continue
+                user = getattr(ws.state, "user", None)  # Supabase login on: who this is (the gate checked it)
+                limit = get_settings().daily_call_limit
+                if user is not None and await ws.app.state.call_log.calls_today(user.id) >= limit:
+                    await send_json({"type": "error", "message": f"daily limit reached: {limit} live calls a day"})
+                    continue
                 session = DuplexSession(
                     call,
                     ws.app.state.speech,
@@ -99,7 +104,16 @@ async def duplex(ws: WebSocket) -> None:
                 )
                 s = call.shipment
                 log_ = ws.app.state.call_log
-                recorder = Recorder(log_, log_.start(call.awb, s["customer_name"], s["language"], brain.name))
+                call_id = log_.start(
+                    call.awb,
+                    s["customer_name"],
+                    s["language"],
+                    brain.name,
+                    user_id=user.id if user else None,
+                    case_id=call.case.id if call.case else None,
+                    voice=voice,
+                )
+                recorder = Recorder(log_, call_id)
                 await send_json(
                     {
                         "type": "call",
