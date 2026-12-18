@@ -3,7 +3,7 @@ import { AbsoluteFill, OffthreadVideo, staticFile, useCurrentFrame, useVideoConf
 import { ease, pop, sceneFade } from "../components/motion";
 import { C, FONT } from "../theme";
 
-export const USECASES_FRAMES = 150;
+export const USECASES_FRAMES = 120;
 const CASES: [string, string][] = [
   ["Failed delivery", "rebooks the slot"],
   ["Cash on delivery", "sends a payment link"],
@@ -17,7 +17,7 @@ export function UseCases() {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const v = height > width;
-  const shot = ease(frame, 0, 18);
+  const shot = ease(frame, 0, 14);
   return (
     <AbsoluteFill style={{ background: C.bg, opacity: sceneFade(frame, USECASES_FRAMES, 8), fontFamily: FONT.sans, color: C.text, flexDirection: v ? "column" : "row", alignItems: "center", justifyContent: "center", gap: v ? 60 : 90, padding: v ? "0 60px" : "0 110px" }}>
       {/* the real app, filmed in Chrome (public/material/app_screen.mp4) */}
@@ -32,9 +32,9 @@ export function UseCases() {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: v ? 18 : 16, width: v ? 900 : undefined, flex: v ? "none" : 1 }}>
-        <div style={{ fontFamily: FONT.display, fontSize: v ? 74 : 70, lineHeight: 1, marginBottom: 14, opacity: ease(frame, 4, 14) }}>One agent, many calls.</div>
+        <div style={{ fontFamily: FONT.display, fontSize: v ? 74 : 70, lineHeight: 1, marginBottom: 14, opacity: ease(frame, 3, 12) }}>One agent, many calls.</div>
         {CASES.map(([title, what], i) => {
-          const p = pop(frame, fps, 14 + i * 9);
+          const p = pop(frame, fps, 10 + i * 7);
           return (
             <div key={title} style={{ opacity: Math.min(1, p), transform: `translateX(${(1 - p) * 60}px)`, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 24, padding: v ? "22px 28px" : "18px 26px", borderRadius: 16, background: C.panel, border: `1px solid ${C.line}` }}>
               <span style={{ fontSize: v ? 34 : 30, fontWeight: 500 }}>{title}</span>

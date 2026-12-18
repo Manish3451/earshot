@@ -4,7 +4,7 @@ import { ease, sceneFade } from "../components/motion";
 import { C, FONT } from "../theme";
 
 const LINES = ["A missed delivery.", "An unanswered call.", "A customer, gone."];
-export const HOOK_FRAMES = 90;
+export const HOOK_FRAMES = 70;
 
 export function Hook() {
   const frame = useCurrentFrame();
@@ -15,9 +15,9 @@ export function Hook() {
     <AbsoluteFill style={{ background: C.bg, justifyContent: "center", alignItems: "center", opacity: sceneFade(frame, HOOK_FRAMES, 6) }}>
       <div style={{ display: "flex", flexDirection: "column", gap: size * 0.18, alignItems: v ? "center" : "flex-start", textAlign: v ? "center" : "left" }}>
         {LINES.map((line, i) => {
-          const at = i * 26;
-          const t = ease(frame, at, 14);
-          const active = frame < at + 26 || i === LINES.length - 1;
+          const at = i * 19;
+          const t = ease(frame, at, 11);
+          const active = frame < at + 19 || i === LINES.length - 1;
           return (
             <div
               key={line}
@@ -36,7 +36,7 @@ export function Hook() {
           );
         })}
       </div>
-      <div style={{ position: "absolute", bottom: v ? 220 : 90, width: interpolate(frame, [60, 88], [0, v ? 420 : 560], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }), height: 2, background: C.peach, opacity: 0.8 }} />
+      <div style={{ position: "absolute", bottom: v ? 220 : 90, width: interpolate(frame, [42, 66], [0, v ? 420 : 560], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }), height: 2, background: C.peach, opacity: 0.8 }} />
     </AbsoluteFill>
   );
 }

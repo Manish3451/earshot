@@ -4,15 +4,15 @@ import { Orb } from "../components/Orb";
 import { ease, pop, sceneFade } from "../components/motion";
 import { C, FONT } from "../theme";
 
-export const REVEAL_FRAMES = 105;
+export const REVEAL_FRAMES = 78;
 
 export function Reveal() {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const v = height > width;
   const orb = pop(frame, fps, 0);
-  const name = ease(frame, 18, 16);
-  const tag = ease(frame, 38, 18);
+  const name = ease(frame, 12, 13);
+  const tag = ease(frame, 26, 14);
   return (
     <AbsoluteFill style={{ background: C.bg, justifyContent: "center", alignItems: "center", opacity: sceneFade(frame, REVEAL_FRAMES, 8) }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 34 }}>

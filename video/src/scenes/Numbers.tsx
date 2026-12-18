@@ -3,10 +3,10 @@ import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remo
 import { ease, sceneFade } from "../components/motion";
 import { C, FONT } from "../theme";
 
-export const NUMBERS_FRAMES = 225;
+export const NUMBERS_FRAMES = 180;
 
 function count(frame: number, from: number, to: number, decimals: number) {
-  const t = interpolate(frame, [from, from + 30], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const t = interpolate(frame, [from, from + 24], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (to * (1 - Math.pow(1 - t, 3))).toFixed(decimals);
 }
 
@@ -14,8 +14,8 @@ export function Numbers({ aiCost, gpuPerMin, gapLow, gapHigh }: { aiCost: number
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const v = height > width;
-  const stat = (i: number) => ease(frame, 16 + i * 22, 16);
-  const bar = interpolate(frame, [70, 110], [4.76, 1.96], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const stat = (i: number) => ease(frame, 10 + i * 16, 14);
+  const bar = interpolate(frame, [48, 80], [4.76, 1.96], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const big = v ? 128 : 116;
   const box = { flex: 1, display: "flex", flexDirection: "column" as const, gap: 14, padding: v ? "34px 40px" : "38px 40px", borderRadius: 24, background: C.panel, border: `1px solid ${C.line}` };
   return (
@@ -25,7 +25,7 @@ export function Numbers({ aiCost, gpuPerMin, gapLow, gapHigh }: { aiCost: number
       </div>
       <div style={{ display: "flex", flexDirection: v ? "column" : "row", gap: 26 }}>
         <div style={{ ...box, opacity: stat(0), transform: `translateY(${(1 - stat(0)) * 30}px)` }}>
-          <div style={{ fontFamily: FONT.display, fontSize: big, lineHeight: 1, color: C.sage }}>{count(frame, 16, gapHigh, 1)} s</div>
+          <div style={{ fontFamily: FONT.display, fontSize: big, lineHeight: 1, color: C.sage }}>{count(frame, 10, gapHigh, 1)} s</div>
           <div style={{ fontSize: v ? 30 : 26, color: C.text }}>from your last word to its first sound</div>
           <div style={{ fontSize: v ? 22 : 19, color: C.muted }}>{gapLow.toFixed(2)}–{gapHigh.toFixed(2)} s in the calls above</div>
         </div>
@@ -38,12 +38,12 @@ export function Numbers({ aiCost, gpuPerMin, gapLow, gapHigh }: { aiCost: number
           <div style={{ fontSize: v ? 22 : 19, color: C.muted }}>median, down from 4.76 s by moving the app next to the GPU</div>
         </div>
         <div style={{ ...box, opacity: stat(2), transform: `translateY(${(1 - stat(2)) * 30}px)` }}>
-          <div style={{ fontFamily: FONT.display, fontSize: big, lineHeight: 1, color: C.peach }}>${count(frame, 60, aiCost, 4)}</div>
+          <div style={{ fontFamily: FONT.display, fontSize: big, lineHeight: 1, color: C.peach }}>${count(frame, 42, aiCost, 4)}</div>
           <div style={{ fontSize: v ? 30 : 26 }}>AI cost of the whole delivery call</div>
           <div style={{ fontSize: v ? 22 : 19, color: C.muted }}>+ GPU ${gpuPerMin.toFixed(3)}/min while awake (Modal L40S list price)</div>
         </div>
       </div>
-      <div style={{ fontSize: v ? 26 : 24, color: C.muted, textAlign: "center", opacity: ease(frame, 110, 16) }}>
+      <div style={{ fontSize: v ? 26 : 24, color: C.muted, textAlign: "center", opacity: ease(frame, 80, 14) }}>
         Hearing and speaking run on <span style={{ color: C.text }}>our own GPU</span> · Maya Transcribe + Maya 2 · no speech APIs
       </div>
     </AbsoluteFill>

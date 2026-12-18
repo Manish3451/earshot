@@ -1,5 +1,5 @@
 // The whole film: scenes one after another (a Series), with the real call in the middle.
-//   Hook 3 s → Reveal 3.5 s → Delivery call ~31 s → Free talk ~8.7 s → Use cases 5 s → Numbers 7.5 s → Outro 3.5 s
+//   Hook 2.3 s → Reveal 2.6 s → Delivery call ~27.7 s → Free talk ~7.5 s → Use cases 4 s → Numbers 6 s → Outro 2.8 s
 import { AbsoluteFill, Html5Audio, interpolate, Series, staticFile } from "remotion";
 import timeline from "./timeline.json";
 import { callFrames, CallScene, type Clip } from "./scenes/CallScene";
