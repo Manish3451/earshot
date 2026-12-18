@@ -27,3 +27,8 @@ def test_asking_is_quick_and_waking_waits_long():
         finally:
             app.state.speech = real
     assert sleepy.waited == [5.0, WAKE_S] and WAKE_S > 30
+
+
+def test_the_page_is_told_whether_the_gpu_sleeps():
+    with TestClient(app) as c:
+        assert c.get("/api/rescue/speech").json()["sleeps"] is False  # tests use local speech, not Modal

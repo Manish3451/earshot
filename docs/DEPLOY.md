@@ -94,7 +94,7 @@ modal run modal_app.py::download # models → the Volume "earshot-hf-cache" (CPU
 modal deploy modal_app.py        # prints the URL: https://<workspace>--earshot-speech-speech-web.modal.run
 ```
 
-Then in `../.env`: `SPEECH_URL=<that URL>`. Restart the app, open the live call tab, press **Wake it**.
+Then in `../.env`: `SPEECH_URL=<that URL>`. Restart the app and open the live call tab: it sees a `.modal.run` URL and starts waking the GPU by itself ("waking the voice… N s"). That costs GPU minutes even if nobody calls, until 10 idle minutes pass.
 
 Options (set before `modal deploy`): `EARSHOT_GPU=L4` (cheaper, slower, not measured), `EARSHOT_IDLE_S=300` (sleep sooner).
 

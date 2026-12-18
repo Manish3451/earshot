@@ -1,6 +1,6 @@
 // The live call, laid out like the mockup: the orb + captions on the left, the shipment and what the agent did
 // on the right. All call logic lives in lib/useLiveCall.ts; this file only draws it.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { CasePickers, Instructions, useCaseSetup } from "../components/CaseSetup";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
@@ -39,7 +39,9 @@ export default function Call() {
   const [timingsOn, setTimingsOn] = useState(false);
   const [gpu, setGpu] = useState<{ switch: boolean; auto_stop_minutes: number } | null>(null);
   const [gpuStopping, setGpuStopping] = useState(false);
-  const [waking, setWaking] = useState<number | null>(null); // seconds since "Wake it" was pressed
+  const [waking, setWaking] = useState<number | null>(null); // seconds since waking started
+  const [sleeps, setSleeps] = useState(false); // the GPU is on Modal and sleeps when idle
+  const onPage = useRef(true); // false once you leave this tab: stop asking
 
   // On Modal the GPU sleeps between calls. Each wake request waits up to 50 s on the server; ask again until it is up.
   const wake = async () => {
@@ -47,7 +49,7 @@ export default function Call() {
     setWaking(0);
     const tick = setInterval(() => setWaking(Math.round((Date.now() - t0) / 1000)), 1000);
     try {
-      while (Date.now() - t0 < 6 * 60_000) {
+      while (onPage.current && Date.now() - t0 < 6 * 60_000) {
         const r = await api<{ ok: boolean }>("/api/rescue/speech?wake=true").catch(() => ({ ok: false }));
         if (r.ok) return setVoiceUp(true);
         await new Promise((done) => setTimeout(done, 3000)); // a fast "no" (service down): don't hammer it
@@ -60,8 +62,21 @@ export default function Call() {
   };
 
   useEffect(() => {
-    api<{ ok: boolean }>("/api/rescue/speech").then((r) => setVoiceUp(r.ok), () => setVoiceUp(false));
+    onPage.current = true;
+    // Hide the cold start: if the GPU sleeps (Modal), start waking it the moment this tab opens, so it warms up
+    // while you pick a case and read the record. Costs GPU minutes even if you leave without calling.
+    api<{ ok: boolean; sleeps?: boolean }>("/api/rescue/speech").then(
+      (r) => {
+        setSleeps(!!r.sleeps);
+        setVoiceUp(r.ok);
+        if (!r.ok && r.sleeps) void wake();
+      },
+      () => setVoiceUp(false),
+    );
     api<{ switch: boolean; auto_stop_minutes: number }>("/api/gpu").then(setGpu, () => setGpu(null));
+    return () => {
+      onPage.current = false;
+    };
   }, []);
 
   const turnOffGpu = async () => {
@@ -168,6 +183,8 @@ export default function Call() {
           <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
           {voiceUp === null ? "checking the voice…" : voiceUp ? "GPU live: Maya Transcribe + Maya 2" : waking !== null ? (
             <span role="status">waking the voice… {waking} s (after a quiet spell this takes a minute or two)</span>
+          ) : !sleeps ? (
+            "voice offline: start the speech service"
           ) : (
             <>
               {"voice asleep · "}

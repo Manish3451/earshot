@@ -102,8 +102,13 @@ def download() -> None:
 @modal.concurrent(max_inputs=16)  # one call makes several requests at once (early STT, TTS): serve them together
 class Speech:
     @modal.enter()
-    def start_maya2(self) -> None:
-        """Runs once per wake-up, before any request: start Maya 2 and wait until it answers."""
+    def load_models(self) -> None:
+        """Once per wake-up, before any request. Both models load AT THE SAME TIME:
+
+        t=0 ─┬─ Maya 2 (its own process) loading ............ ready
+             └─ Maya Transcribe (this process) loading .. ready
+                cold start ≈ the slower of the two, not both added up
+        """
         if not os.environ.get("SPEECH_TOKEN"):
             # The URL is public. Without a token, anyone who found it could use the GPU (server.py checks it).
             raise RuntimeError("SPEECH_TOKEN is missing: create the Modal secret earshot-speech first")
@@ -114,6 +119,12 @@ class Speech:
              "--host", "127.0.0.1", "--port", str(MAYA2_PORT), "--max-seats", "8"],
             stdout=self.log, stderr=subprocess.STDOUT, cwd="/opt/maya3",
         )  # fmt: skip
+
+        from speech.server import app as speech_app  # only the container has these libraries
+        from speech.stt import make_ears
+
+        speech_app.state.stt = make_ears()  # loads (and warms up) while Maya 2 loads in the other process
+        print(f"cold start: Maya Transcribe ready at {self.since()} s")
         while True:
             if self.maya2.poll() is not None:  # it crashed: show why instead of waiting forever
                 raise RuntimeError("Maya 2 stopped while starting:\n" + Path("/tmp/maya2.log").read_text()[-3000:])
@@ -121,17 +132,18 @@ class Speech:
                 urllib.request.urlopen(f"http://127.0.0.1:{MAYA2_PORT}/health", timeout=2)
                 break
             except OSError:
-                time.sleep(1)
-        print(f"Maya 2 up after {time.perf_counter() - self.t0:.1f} s")
+                time.sleep(0.5)
+        print(f"cold start: Maya 2 ready at {self.since()} s")
+        self.speech_app = speech_app
+
+    def since(self) -> float:
+        return round(time.perf_counter() - self.t0, 1)
 
     @modal.asgi_app()
     def web(self):
-        # Importing server.py here (not at the top) because only the container has its libraries.
-        # Its lifespan loads Maya Transcribe; Modal waits for that before sending the first request.
-        from speech.server import app as speech_app
-
-        print(f"speech service imported after {time.perf_counter() - self.t0:.1f} s")
-        return speech_app
+        # server.py's start-up step reuses the transcriber loaded above; Modal sends requests only after this.
+        print(f"cold start: serving at {self.since()} s (plus the GPU and container start before t=0)")
+        return self.speech_app
 
     @modal.exit()
     def stop_maya2(self) -> None:

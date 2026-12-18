@@ -23,6 +23,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
+from app.core.config import get_settings
 from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
 from app.dms.tools import DMS
@@ -226,11 +227,12 @@ WAKE_S = 50.0  # one wake request; the page asks again until the GPU is up (a co
 @router.get("/api/rescue/speech")
 async def speech_status(request: Request, wake: bool = False) -> dict[str, Any]:
     """Is the speech side up? wake=true waits longer: on Modal the request itself wakes the sleeping GPU."""
+    sleeps = ".modal.run" in get_settings().speech_url  # a Modal GPU sleeps when idle: the page wakes it on open
     try:
         # whichever adapter .env picked (app/adapters.py)
-        return await request.app.state.speech.health(WAKE_S if wake else 5.0)
+        return {**await request.app.state.speech.health(WAKE_S if wake else 5.0), "sleeps": sleeps}
     except (httpx.HTTPError, ValueError):
-        return {"ok": False, "error": SPEECH_DOWN}
+        return {"ok": False, "sleeps": sleeps, "error": "the GPU is asleep" if sleeps else SPEECH_DOWN}
 
 
 @router.post("/api/rescue/stt")

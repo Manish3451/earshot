@@ -496,6 +496,14 @@ your ticks ─► tools ⊆ the case's tools ─► toolbox still checks every c
 - `backend/app/api/rescue_routes.py`: `GET /api/rescue/speech?wake=true` waits up to 50 s (`WAKE_S`) instead of 5 s.
 - `frontend/src/views/Call.tsx`: "voice asleep · Wake it". The page asks again until the GPU answers and shows the seconds.
 - `docs/DEPLOY.md` section C: the commands.
+- Cold start, hidden (2026-12-18): both models load **at the same time** (Maya 2 in its own process, Maya Transcribe in the main one), and the live call tab **starts waking the GPU as soon as it opens**. You pick a case and read the record while it warms up. The logs print each step's time so we can measure it.
+
+```
+before: start ─ Maya 2 ████████ ─ Transcribe █████ ─ ready        (the two times added up)
+now:    start ─┬ Maya 2     ████████ ─┬ ready                       (the slower of the two)
+               └ Transcribe █████ ────┘
+page:   tab opens ─► wake request ─► … you pick a case … ─► "GPU live"
+```
 
 ```
 asleep ($0) ──"Wake it"──► container starts ─► Maya 2 up ─► Maya Transcribe loaded ─► calls
@@ -509,5 +517,6 @@ asleep ($0) ──"Wake it"──► container starts ─► Maya 2 up ─► Ma
 3. *Volumes*: the models (GBs) are not in the image; they're on a disk the container mounts at wake-up.
 4. *Concurrency in one container*: `@modal.concurrent(max_inputs=16)`. One call sends several requests at once, so one GPU serves them all.
 5. *Public URL means a token*: the endpoint refuses to start without `SPEECH_TOKEN`.
+6. *Hide what you can't remove*: you can't make the cold start disappear, but you can start it earlier, so the user is busy while the GPU loads.
 - Read: Modal docs, "Cold start performance" and "Web endpoints"; the Modal examples gallery (any LLM or TTS server example).
 - Check yourself: what would `min_containers=1` change, for cold starts and for cost? Why is the code added to the image last?

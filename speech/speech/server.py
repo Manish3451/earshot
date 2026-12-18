@@ -41,7 +41,8 @@ MAX_BYTES = 4_000_000  # ~2 minutes of 16 kHz WAV; far more than one utterance
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Which models: STT_BACKEND and TTS_BACKEND (see ports.py). Loaded once (seconds), not per request.
-    app.state.stt = make_ears()
+    # On Modal the transcriber is loaded earlier, at the same time as Maya 2 (modal_app.py): reuse it if so.
+    app.state.stt = getattr(app.state, "stt", None) or make_ears()
     app.state.voice = make_voice()
     app.state.turn = make_turn()  # TURN_BACKEND=smart|fake|off: has the speaker finished?
     stt = app.state.stt
