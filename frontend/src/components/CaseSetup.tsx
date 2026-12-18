@@ -1,13 +1,14 @@
 // What to call about, shared by the live call and the text call:
-//   case (4 jobs) ─► record (that case's demo customers) ─► optional: your own instructions + which tools
+//   case (4 jobs) ─► customer (that case's demo records) ─► model (who thinks) ─► optional: your instructions + tools
 // The backend wraps your instructions in its fixed rules (backend/app/rescue/cases.py, with_instructions):
 // text can change WHAT the agent tries, never what it is allowed to do.
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { CaseInfo } from "../lib/useLiveCall";
 
 export type CaseRow = CaseInfo & { tools: string[]; records: { ref: string; name: string; line: string }[] };
-export type StartMsg = { awb: string; case: string; instructions?: string; tools?: string[] };
+export type StartMsg = { awb: string; case: string; model?: string; instructions?: string; tools?: string[] };
+export type ModelRow = { id: string; label: string; price: string; tested: boolean };
 
 const MAX = 1500; // backend MAX_PROMPT
 const EXAMPLE: Record<string, string> = {
@@ -36,12 +37,20 @@ export function useCaseSetup() {
   const [ref, setRef] = useState("AWB1001");
   const [instructions, setInstructions] = useState("");
   const [off, setOff] = useState<string[]>([]); // tools you unticked
-  const [keywordBrain, setKeywordBrain] = useState(false);
+  const [models, setModels] = useState<ModelRow[]>([]); // the server's fixed list (backend/app/adapters.py)
+  const [model, setModel] = useState("keyword");
 
   useEffect(() => {
     api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
-    api<{ simulated: boolean }>("/api/rescue/brain").then((b) => setKeywordBrain(b.simulated), () => setKeywordBrain(false));
+    api<{ models: ModelRow[]; default: string }>("/api/rescue/brain").then(
+      (b) => {
+        setModels(b.models);
+        setModel(b.default);
+      },
+      () => setModels([]),
+    );
   }, []);
+  const keywordBrain = model === "keyword";
 
   const picked = cases.find((x) => x.id === caseId);
   const chooseCase = (id: string) => {
@@ -52,44 +61,68 @@ export function useCaseSetup() {
   const toggleTool = (t: string) => setOff((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
   const start = (): StartMsg => {
     const text = instructions.trim();
-    if (!text) return { awb: ref, case: caseId };
-    return { awb: ref, case: caseId, instructions: text, tools: (picked?.tools ?? []).filter((t) => !off.includes(t)) };
+    const base = { awb: ref, case: caseId, model };
+    if (!text) return base;
+    return { ...base, instructions: text, tools: (picked?.tools ?? []).filter((t) => !off.includes(t)) };
   };
-  return { cases, picked, caseId, ref, setRef, chooseCase, instructions, setInstructions, off, toggleTool, start, keywordBrain };
+  return { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel, instructions, setInstructions, off, toggleTool, start, keywordBrain };
 }
 
 type Setup = ReturnType<typeof useCaseSetup>;
 
-export function CasePickers({ setup, disabled }: { setup: Setup; disabled: boolean }) {
-  const { cases, picked, caseId, ref, setRef, chooseCase } = setup;
+// One labelled row: case · customer · model. Then the optional instructions underneath.
+export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+  const { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel } = setup;
+  const m = models.find((x) => x.id === model);
   return (
-    <>
-      <label className="sr-only" htmlFor="call-case">
-        case
-      </label>
-      <select id="call-case" className="field min-h-11" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={disabled}>
-        {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
-          <option key={x.id} value={x.id}>
-            {x.title}
-          </option>
-        ))}
-      </select>
-      <label className="sr-only" htmlFor="call-awb">
-        record
-      </label>
-      <select id="call-awb" className="field min-h-11" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
-        {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
-          <option key={r.ref} value={r.ref}>
-            {r.ref} · {r.name}
-            {r.line ? ` · ${r.line}` : ""}
-          </option>
-        ))}
-      </select>
-    </>
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SetupField label="Case" htmlFor="call-case">
+          <select id="call-case" className="field min-h-11 w-full" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={disabled}>
+            {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
+            ))}
+          </select>
+        </SetupField>
+        <SetupField label="Customer" htmlFor="call-awb">
+          <select id="call-awb" className="field min-h-11 w-full" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
+            {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
+              <option key={r.ref} value={r.ref}>
+                {r.name} · {r.ref}
+              </option>
+            ))}
+          </select>
+        </SetupField>
+        <SetupField label="Model" htmlFor="call-model" note={m ? (m.id === "keyword" ? "free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? "" : " · not tested on our calls yet"}`) : undefined}>
+          <select id="call-model" className="field min-h-11 w-full" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
+            {(models.length ? models : [{ id: "keyword", label: "Keyword rules (free, no AI)" }]).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </SetupField>
+      </div>
+      <Instructions setup={setup} disabled={disabled} />
+    </div>
   );
 }
 
-export function Instructions({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+function SetupField({ label, htmlFor, note, children }: { label: string; htmlFor: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={htmlFor} className="text-xs font-medium uppercase tracking-[0.08em] text-muted">
+        {label}
+      </label>
+      {children}
+      {note && <span className="truncate text-xs text-muted">{note}</span>}
+    </div>
+  );
+}
+
+function Instructions({ setup, disabled }: { setup: Setup; disabled: boolean }) {
   const { picked, caseId, instructions, setInstructions, off, toggleTool, keywordBrain } = setup;
   const on = instructions.trim().length > 0;
   return (
@@ -128,7 +161,7 @@ export function Instructions({ setup, disabled }: { setup: Setup; disabled: bool
           </fieldset>
         )}
         {on && keywordBrain && (
-          <p className="text-sm text-accent">This server runs the free keyword brain. It cannot read instructions: it follows the case's own script. Instructions need the AI brain.</p>
+          <p className="text-sm text-accent">The keyword rules cannot read instructions: they follow the case's own script. Pick an AI model above.</p>
         )}
       </div>
     </details>

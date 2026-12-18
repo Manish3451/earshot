@@ -520,3 +520,22 @@ asleep ($0) ──"Wake it"──► container starts ─► Maya 2 up ─► Ma
 6. *Hide what you can't remove*: you can't make the cold start disappear, but you can start it earlier, so the user is busy while the GPU loads.
 - Read: Modal docs, "Cold start performance" and "Web endpoints"; the Modal examples gallery (any LLM or TTS server example).
 - Check yourself: what would `min_containers=1` change, for cold starts and for cost? Why is the code added to the image last?
+
+## Milestone: pick the model per call + a cleaner page (2026-12-18)
+
+**What changed, and where**
+- `backend/app/adapters.py`: `MODEL_CHOICES` (5 OpenRouter models + the free keyword rules), `model_menu()` for the page, and `brain_for()`, which builds the brain for ONE call. A model not on the list is refused.
+- Both call routes take `model` in the start message; `GET /api/rescue/brain` returns the list.
+- `frontend/src/components/CaseSetup.tsx`: `SetupBar` = one labelled row (Case · Customer · Model, with the price and "not tested yet"), then the instructions. Both tabs use it.
+- `frontend/src/views/Call.tsx`: the setup on top, the call below; the status is small chips (voice · model).
+
+```
+page: model = "qwen/…" ─► start message ─► brain_for(): on the list? ─► yes: LLMBrain(that model) for this call
+                                                                    └─► no: "not on this server's list"
+```
+
+**Learn this**
+1. *Allowlist*: the server decides which models can run. The page only picks from that list, so a crafted request can't run an expensive model.
+2. *Per-request objects*: one brain per call, so two calls can use two models at the same time.
+3. *Label what you have not measured*: a model is marked "not tested on our calls yet" until the eval runs on it.
+- Check yourself: what stops someone from sending `"model": "openai/gpt-6.2-sol-pro"` from the browser console?

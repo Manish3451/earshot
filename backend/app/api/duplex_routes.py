@@ -20,6 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.adapters import brain_for
 from app.api.rescue_routes import case_info, fresh_dms
 from app.calllog import Recorder
 from app.core.config import get_settings
@@ -78,7 +79,9 @@ async def duplex(ws: WebSocket) -> None:
                     if tools is not None and not (isinstance(tools, list) and all(isinstance(t, str) for t in tools)):
                         raise ValueError("tools must be a list of tool names")
                     case = with_instructions(case, str(data.get("instructions") or "")[: MAX_PROMPT + 1], tools)
-                    call = RescueCall(fresh_dms(), ref, ws.app.state.rescue_brain, case=case)
+                    model = data.get("model")
+                    brain = brain_for(str(model)[:80] if model else None, ws.app.state.rescue_brain, ws.app.state.llm)
+                    call = RescueCall(fresh_dms(), ref, brain, case=case)
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})
                     continue
@@ -93,7 +96,6 @@ async def duplex(ws: WebSocket) -> None:
                     live_words=get_settings().live_words,
                     smart_turn=get_settings().smart_turn,
                 )
-                brain = ws.app.state.rescue_brain
                 s = call.shipment
                 log_ = ws.app.state.call_log
                 recorder = Recorder(log_, log_.start(call.awb, s["customer_name"], s["language"], brain.name))

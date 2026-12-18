@@ -68,3 +68,37 @@ def make_brain(settings: Settings, llm: LLMClient) -> Brain:
         raise ValueError(f"RESCUE_BRAIN={settings.rescue_brain!r}: choose keyword, llm or auto")
     use_llm = settings.rescue_brain == "llm" or (settings.rescue_brain == "auto" and llm.configured)
     return LLMBrain(llm) if use_llm and llm.configured else KeywordBrain()
+
+
+# The models the page may pick per call (OpenRouter ids; prices from OpenRouter's model list, 2026-12-18, per million
+# tokens in / out). A fixed list on the server, so a page can never run an expensive model; LLM_MAX_COST_USD caps
+# the total either way. "tested" = scored on our scenarios (EVAL.md); the others are untested on Hindi calls.
+MODEL_CHOICES: dict[str, dict[str, Any]] = {
+    "deepseek/deepseek-v4.1-flash-1214": {"label": "DeepSeek V4.1 Flash", "price": "$0.03 / $0.46", "tested": True},
+    "anthropic/claude-haiku-5.5": {"label": "Claude Haiku 5.5", "price": "$0.10 / $0.50", "tested": True},
+    "openai/gpt-6-luna": {"label": "GPT-6 Luna", "price": "$0.10 / $0.50", "tested": False},
+    "qwen/qwen4-35b-a3b": {"label": "Qwen4 35B-A3B", "price": "$0.06 / $0.36", "tested": False},
+    "mistralai/mistral-5-flash": {"label": "Mistral 5 Flash", "price": "$0.08 / $0.24", "tested": False},
+}
+KEYWORD = "keyword"  # the free rule-follower, always on the list
+
+
+def model_menu(default: Brain, llm: LLMClient) -> dict[str, Any]:
+    """What the page shows in its model picker. Without an API key only the free keyword brain is offered."""
+    rows = [{"id": KEYWORD, "label": "Keyword rules (free, no AI)", "price": "$0", "tested": True}]
+    if llm.configured:
+        rows += [{"id": k, **v} for k, v in MODEL_CHOICES.items()]
+    return {"models": rows, "default": KEYWORD if default.simulated else default.name}
+
+
+def brain_for(model: str | None, default: Brain, llm: LLMClient) -> Brain:
+    """The brain for ONE call: the page's pick if it is on the list, else the server's default."""
+    if not model:
+        return default
+    if model == KEYWORD:
+        return default if default.simulated else KeywordBrain()
+    if model not in MODEL_CHOICES:
+        raise ValueError(f"model {model!r} is not on this server's list")
+    if not llm.configured:
+        raise ValueError("no API key on this server: only the free keyword brain is available")
+    return default if default.name == model else LLMBrain(llm, model)

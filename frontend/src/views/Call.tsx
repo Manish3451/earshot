@@ -2,7 +2,7 @@
 // on the right. All call logic lives in lib/useLiveCall.ts; this file only draws it.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { CasePickers, Instructions, useCaseSetup } from "../components/CaseSetup";
+import { SetupBar, useCaseSetup } from "../components/CaseSetup";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
 const MODES: Record<State | "you", [string, string, string]> = {
@@ -112,6 +112,10 @@ export default function Call() {
   const shown = c.lines.slice(-6);
 
   return (
+    <div className="flex flex-col gap-6">
+      <section aria-label="Set up the call" className="rounded-[14px] border border-rule bg-paper-2 p-5.5">
+        <SetupBar setup={setup} disabled={live} />
+      </section>
     <div className="flex flex-wrap items-start gap-6">
       <section aria-label="Call" className="flex min-w-0 flex-[999_1_560px] flex-col gap-5 rounded-[14px] border border-rule bg-paper-2 p-7">
         <div className="flex flex-wrap items-center gap-7">
@@ -146,8 +150,6 @@ export default function Call() {
           )}
         </div>
 
-        <Instructions setup={setup} disabled={live} />
-
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -160,7 +162,6 @@ export default function Call() {
               </svg>
               {live ? "Hang up" : c.state === "ended" ? "Call again" : "Start call"}
             </button>
-            <CasePickers setup={setup} disabled={live} />
             <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3" />
@@ -171,38 +172,41 @@ export default function Call() {
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={c.toggleOffice} aria-pressed={c.office} title="A soft office background, only on your side" className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
-              {c.office ? "Office sound: on" : "Office sound: off"}
+              {c.office ? "Office sound on" : "Office sound"}
             </button>
             <button type="button" onClick={() => setTimingsOn(!timingsOn)} aria-pressed={timingsOn} className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
-              {timingsOn ? "Hide timings" : "Show timings"}
+              {timingsOn ? "Timings on" : "Timings"}
             </button>
           </div>
         </div>
         {c.error && <p className="text-sm text-error">{c.error}</p>}
-        <p className="-mt-2 text-[13px] text-muted">
-          <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
-          {voiceUp === null ? "checking the voice…" : voiceUp ? "GPU live: Maya Transcribe + Maya 2" : waking !== null ? (
-            <span role="status">waking the voice… {waking} s (after a quiet spell this takes a minute or two)</span>
-          ) : !sleeps ? (
-            "voice offline: start the speech service"
-          ) : (
-            <>
-              {"voice asleep · "}
-              <button type="button" onClick={wake} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
-                Wake it
-              </button>
-            </>
-          )}
-          {c.brain && ` · agent: ${c.brain}`}
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-rule px-3">
+            <span className={`inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
+            {voiceUp === null ? "checking the voice…" : voiceUp ? "voice ready" : waking !== null ? (
+              <span role="status">waking the voice… {waking} s</span>
+            ) : !sleeps ? (
+              "voice offline"
+            ) : (
+              <>
+                {"voice asleep · "}
+                <button type="button" onClick={wake} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
+                  wake it
+                </button>
+              </>
+            )}
+          </span>
+          {c.brain && <span className="inline-flex min-h-8 items-center rounded-full border border-rule px-3">model: {c.brain.split("/").pop()}</span>}
+          {waking !== null && <span>after a quiet spell the GPU takes a minute or two</span>}
           {gpu?.switch && !gpuStopping && (
-            <>
-              {` · turns itself off after ${gpu.auto_stop_minutes} idle min · `}
+            <span className="inline-flex min-h-8 items-center gap-1 rounded-full border border-rule px-3">
+              {`GPU stops after ${gpu.auto_stop_minutes} idle min · `}
               <button type="button" onClick={turnOffGpu} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
-                Turn off GPU now
+                stop now
               </button>
-            </>
+            </span>
           )}
-        </p>
+        </div>
         {gpuStopping && (
           <p role="status" className="rounded-lg border border-rule-2 bg-paper p-3 text-sm text-ink-2">
             The GPU is turning off (billing stops in a few seconds). You can close this tab; start it again from the launcher.
@@ -251,6 +255,7 @@ export default function Call() {
           <div className="mt-1 text-sm leading-normal text-ink-2">{outcome[1]}</div>
         </div>
       </aside>
+    </div>
     </div>
   );
 }

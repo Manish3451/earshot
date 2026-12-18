@@ -23,6 +23,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
+from app.adapters import brain_for, model_menu
 from app.core.config import get_settings
 from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
@@ -41,6 +42,7 @@ class StartIn(BaseModel):
     case: str | None = Field(default=None, max_length=40)
     instructions: str = Field(default="", max_length=MAX_PROMPT)  # milestone 2: the operator's own steps
     tools: list[str] | None = Field(default=None, max_length=20)  # with instructions: which of the case's tools
+    model: str | None = Field(default=None, max_length=80)  # the page's model pick (adapters.MODEL_CHOICES)
 
 
 class SayIn(BaseModel):
@@ -108,7 +110,7 @@ def case_info(case: Case, brain: Any = None) -> dict[str, Any]:
 def brain_info(request: Request) -> dict[str, Any]:
     """Which brain answers calls here: the page warns that the keyword brain cannot read your instructions."""
     brain = request.app.state.rescue_brain
-    return {"name": brain.name, "simulated": brain.simulated}
+    return {"name": brain.name, "simulated": brain.simulated, **model_menu(brain, request.app.state.llm)}
 
 
 @router.get("/api/rescue/cases")
@@ -163,6 +165,7 @@ async def rescue(ws: WebSocket) -> None:
                     start = StartIn.model_validate_json(raw)
                     dms = fresh_dms()  # every call starts from the same clean data
                     case = with_instructions(case_for(start.case, start.awb), start.instructions, start.tools)
+                    brain = brain_for(start.model, ws.app.state.rescue_brain, ws.app.state.llm)
                     call = RescueCall(dms, start.awb, brain, case=case)
                     await ws.send_json(
                         {

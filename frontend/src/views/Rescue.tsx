@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
-import { CasePickers, Instructions, useCaseSetup } from "../components/CaseSetup";
+import { SetupBar, useCaseSetup } from "../components/CaseSetup";
 import { api } from "../lib/api";
 import { recordUtterance } from "../lib/recorder";
 import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
@@ -260,13 +260,13 @@ export default function Rescue() {
           </p>
           {brain && (
             <p className="mt-3 text-sm">
-              {brain.simulated ? <Tag tone="warn">{brain.name}: fixed rules, no AI (no API key on this server)</Tag> : <Tag tone="neutral">agent model {brain.name}</Tag>}
+              {brain.simulated ? <Tag tone="warn">{brain.name}: fixed rules, no AI</Tag> : <Tag tone="neutral">agent model {brain.name}</Tag>}
             </p>
           )}
+          <div className="mt-4">
+            <SetupBar setup={setup} disabled={inCall} />
+          </div>
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <div className="flex flex-wrap gap-2">
-              <CasePickers setup={setup} disabled={inCall} />
-            </div>
             <Button onClick={startCall} disabled={status !== "open" || waiting}>
               {stage ? "call again" : "call customer"}
             </Button>
@@ -286,10 +286,6 @@ export default function Rescue() {
                 <option value="chrome">Chrome (Google's servers)</option>
               </select>
             </Field>
-          </div>
-
-          <div className="mt-4">
-            <Instructions setup={setup} disabled={inCall} />
           </div>
 
           <ol className="mt-5 space-y-3" aria-label="conversation" aria-live="polite">
