@@ -41,6 +41,41 @@ GREETING = {
     "en": "Hello, this is {brand} calling. Am I speaking with {first}?",
     "hi": "नमस्ते, मैं {brand} से बोल रही हूँ। क्या मेरी बात {first} जी से हो रही है?",
 }
+# The voice the caller picks: Maya 2's two "natural conversational" Hindi + English speakers. The written text follows
+# it: a male voice saying "बोल रही हूँ" sounds wrong at once. Prompts and fixed lines are written feminine, then
+# MASCULINE swaps the forms (and the free talk persona's name) for a male voice: one table, tested.
+SPEAKERS = {"female": "Nivedita", "male": "Abhay"}
+MASCULINE = [
+    (
+        "Meera (मीरा), a relaxed, warm woman in her late twenties",
+        "Kabir (कबीर), a relaxed, warm man in his late twenties",
+    ),
+    ("You are a woman: feminine forms", "You are a man: masculine forms"),
+    ("You are a woman: use feminine forms", "You are a man: use masculine forms"),
+    ("Meera", "Kabir"),
+    ("मीरा", "कबीर"),
+    ("बोल रही हूँ", "बोल रहा हूँ"),
+    ("समझ रही हूँ", "समझ रहा हूँ"),
+    ("सोच रही थी", "सोच रहा था"),
+    ("समझ गई", "समझ गया"),
+    ("समझ नहीं पाई", "समझ नहीं पाया"),
+    ("कर देती हूँ", "कर देता हूँ"),
+    ("बता देती हूँ", "बता देता हूँ"),
+    ("देखती हूँ", "देखता हूँ"),
+    ("bol rahi", "bol raha"),
+    ("samajh rahi", "samajh raha"),
+]
+
+
+def voiced(text: str, voice: str) -> str:
+    """The text as a speaker of this voice says it: unchanged for "female", masculine forms for "male"."""
+    if voice != "male":
+        return text
+    for fem, masc in MASCULINE:
+        text = text.replace(fem, masc)
+    return text
+
+
 # Free talk (cases.py, kind "chat"): a relaxed friend, not an agent. Its own greeting, prompt and "let me check".
 CHAT_GREETING = {"en": "Hi! I'm Meera. So, what's up today?", "hi": "हाय! मैं मीरा। बताओ, आज क्या चल रहा है?"}
 CHAT_CHECK = {"en": "Wait, let me check.", "hi": "रुको, देखती हूँ।"}  # said while search_news runs (~1 s)
@@ -161,8 +196,11 @@ class RescueCall:
     messages: list[dict[str, Any]] = field(default_factory=list)
     scratch: dict[str, Any] = field(default_factory=dict)  # per-call notes for a rule-based brain
     turns: int = 0
+    voice: str = "female"  # female (Nivedita) | male (Abhay): SPEAKERS
 
     def __post_init__(self) -> None:
+        if self.voice not in SPEAKERS:
+            raise ValueError(f"voice: choose one of {sorted(SPEAKERS)}")
         if self.case is None:
             self.case = case_for(None, self.awb)
         if self.case.kind == "chat":  # free talk: no record to load, the "record" is just the person on the line
@@ -210,9 +248,17 @@ class RescueCall:
     @property
     def brand(self) -> str:
         assert self.case is not None
-        return self.case.brand["en" if self.shipment["language"] == "en" else "hi"]
+        return voiced(self.case.brand["en" if self.shipment["language"] == "en" else "hi"], self.voice)
+
+    @property
+    def speaker(self) -> str:
+        """The Maya 2 voice name for this call."""
+        return SPEAKERS[self.voice]
 
     def system_prompt(self) -> str:
+        return voiced(self._prompt(), self.voice)  # a male voice gets masculine forms (and Kabir for free talk)
+
+    def _prompt(self) -> str:
         assert self.case is not None
         s, case = self.shipment, self.case
         if case.kind == "chat":
@@ -317,10 +363,11 @@ class RescueCall:
         lang = "en" if self.shipment["language"] == "en" else "hi"
         chat = self.case is not None and self.case.kind == "chat"
         if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
-            greeting = (
+            greeting = voiced(
                 CHAT_GREETING[lang]
                 if chat
-                else GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0])
+                else GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0]),
+                self.voice,
             )
             self.messages.append({"role": "assistant", "content": greeting})
             if on_say is not None:
@@ -353,15 +400,16 @@ class RescueCall:
                 said.append(r.content.strip())
             if not r.tool_calls:
                 break
+            check = voiced(CHAT_CHECK[lang], self.voice)
             changes = any(tc.name in WRITE_TOOLS for tc in r.tool_calls)
             if on_say is not None and changes and not streamed and not self.brain.simulated:
                 await on_text(FILLER[lang])  # live call, silent so far: say something while the tool runs
             if on_say is not None and not streamed and any(tc.name == "search_news" for tc in r.tool_calls):
-                await on_text(CHAT_CHECK[lang])  # the search takes ~1 s: say something instead of silence
+                await on_text(check)  # the search takes ~1 s: say something instead of silence
             if any(FILLER[lang] in piece for piece in streamed) and FILLER[lang] not in said:
                 said.append(FILLER[lang])
-            if any(CHAT_CHECK[lang] in piece for piece in streamed) and CHAT_CHECK[lang] not in said:
-                said.append(CHAT_CHECK[lang])
+            if any(check in piece for piece in streamed) and check not in said:
+                said.append(check)
             asked = "?" in ("".join(streamed) or " ".join(said))  # the agent asked the customer something
             wait_for_answer = False
             for tc in r.tool_calls:

@@ -42,6 +42,7 @@ class Ears(Protocol):
 class Voice(Protocol):
     name: str  # shown in /health and the X-Voice header
 
-    def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
-        """One sentence in; 16-bit mono PCM at 24 kHz out, chunk by chunk as it is made. language: hi|hinglish|en."""
+    def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
+        """One sentence in; 16-bit mono PCM at 24 kHz out, chunk by chunk as it is made. language: hi|hinglish|en.
+        voice: a speaker name for this sentence (None = the adapter's default); adapters with one voice ignore it."""
         ...

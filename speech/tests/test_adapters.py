@@ -91,6 +91,46 @@ def test_the_server_hears_and_speaks_through_the_ports(service):
     assert r.status_code == 200 and r.headers["x-sample-rate"] == str(TTS_RATE) and len(r.content) > 0
 
 
+def test_a_request_can_pick_the_male_or_female_speaker_and_nothing_else(service):
+    assert service.post("/tts", json={"text": "नमस्ते", "voice": "Abhay"}).status_code == 200
+    assert service.post("/tts", json={"text": "नमस्ते", "voice": "Nivedita"}).status_code == 200
+    assert service.post("/tts", json={"text": "नमस्ते", "voice": "Ahana"}).status_code == 400
+
+
+def test_maya2_sends_the_requested_speaker_or_its_default(monkeypatch):
+    import asyncio
+
+    from speech.tts import Maya2Voice
+
+    sent = []
+
+    class FakeStream:
+        def __init__(self, body):
+            sent.append(body["voice"])
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        async def aiter_bytes(self):
+            yield b"\x00\x00"
+
+    v = Maya2Voice("http://maya", "Nivedita")
+    monkeypatch.setattr(v.http, "stream", lambda method, url, json: FakeStream(json))
+
+    async def speak(voice):
+        return [c async for c in v.stream("hi", "en", voice)]
+
+    asyncio.run(speak(None))
+    asyncio.run(speak("Abhay"))
+    assert sent == ["Nivedita", "Abhay"]
+
+
 def test_speed_up_keeps_the_pitch_and_shortens_the_clip():
     from speech.speed import Stretcher
 

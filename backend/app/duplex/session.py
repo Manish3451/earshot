@@ -393,7 +393,7 @@ class DuplexSession:
         # Free talk follows the caller's language, so each sentence is voiced in its own script's language: an
         # English reply in English letters must not be read by the Hindi voice. The cases keep the record's language.
         lang = ("hi" if DEVANAGARI.search(sentence) else "en") if self.chat else self.language
-        key = (type(self.speech).__name__, sentence, lang)
+        key = (type(self.speech).__name__, sentence, lang, self.call.speaker)
         if key in AUDIO_CACHE:
             AUDIO_CACHE.move_to_end(key)
             for chunk in AUDIO_CACHE[key]:
@@ -402,7 +402,7 @@ class DuplexSession:
         chunks: list[bytes] = []
         if not sentence:
             return  # only an emoji or a dash: nothing to say
-        async for chunk in self.speech.tts(sentence, lang):
+        async for chunk in self.speech.tts(sentence, lang, self.call.speaker):
             chunks.append(chunk)
             yield chunk
         if len(sentence) <= CACHE_MAX_CHARS:  # only short, likely-to-repeat lines; whole replies stay fresh

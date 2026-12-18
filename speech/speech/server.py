@@ -118,17 +118,25 @@ async def turn(request: Request) -> dict:
     return {"complete": j.complete, "ms": j.ms}
 
 
+# The speakers a request may ask for (Maya 2 names). Anything else is refused, so a caller can't pick voices we never
+# listened to. None = the service's default voice (MAYA2_VOICE).
+SPEAKERS = {"Nivedita", "Abhay"}
+
+
 class SpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=600)
     language: str = "hinglish"  # hinglish | hi | en
+    voice: str | None = None  # Nivedita | Abhay
 
 
 @app.post("/tts")
 async def tts(body: SpeakIn, request: Request) -> StreamingResponse:
     """One sentence in, audio out as it is made. The caller plays chunks as they arrive."""
     voice = request.app.state.voice
+    if body.voice is not None and body.voice not in SPEAKERS:
+        raise HTTPException(400, f"voice: choose one of {sorted(SPEAKERS)}")
     return StreamingResponse(
-        voice.stream(body.text, body.language),
+        voice.stream(body.text, body.language, body.voice),
         media_type="audio/L16",
         headers={"X-Sample-Rate": str(TTS_RATE), "X-Voice": voice.name},
     )

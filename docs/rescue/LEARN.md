@@ -581,3 +581,22 @@ you: "आज क्या खबर है?" ─► LLM ─► search_news("Indi
 2. *Prompt rules for voice*: long answers sound like a lecture. "At most two headlines, then ask" made the news turn shorter AND more like a conversation.
 3. *Restart after a change*: my first retest still showed the old behaviour because the server was running old code. Always rule this out first.
 - Check yourself: what happens if Google News is down? (Hint: `tests/test_free_talk.py`, the failed-search test.)
+
+## Milestone: a male voice option (2026-12-18)
+
+**What changed, and where**
+- `speech/speech/server.py`: `/tts` takes an optional `voice`, only `Nivedita` or `Abhay` (`SPEAKERS`); `tts.py` sends it to Maya 2. Both are Maya 2's "natural conversational" Hindi + English voices.
+- `backend/app/rescue/agent.py`: `RescueCall.voice` ("female" | "male"), `SPEAKERS`, and `voiced()`, which swaps feminine Hindi forms for masculine ones (`MASCULINE` table) in the prompt, the greeting and "रुको, देखता हूँ". Free talk with the male voice is **Kabir (कबीर)**.
+- `backend/app/rescue/brains.py`: the keyword brain's fixed sentences go through `voiced()` too.
+- `frontend/src/components/CaseSetup.tsx`: the Voice picker; `views/Call.tsx` shows Meera or Kabir.
+
+```
+page: voice = "male" ─► RescueCall(voice="male") ─► prompt + lines: voiced() → "बोल रहा हूँ"
+                                     └─ speaker "Abhay" ─► /tts {"voice": "Abhay"} ─► Maya 2
+```
+
+**Learn this**
+1. *Grammar follows the voice*: in Hindi the verb shows the speaker's gender ("बोल रही/रहा हूँ"). Changing only the audio would sound wrong at once.
+2. *Allowlist again*: the speech service accepts only two names, so a request can't pick a voice nobody listened to.
+3. *Not everything flips*: "बात हो रही है" stays as it is, because बात (the conversation) is feminine. A test caught my wrong rule.
+- Check yourself: where would you add a third voice? (Two tables: `SPEAKERS` in agent.py and in speech/server.py, plus `VOICES` in CaseSetup.tsx.)

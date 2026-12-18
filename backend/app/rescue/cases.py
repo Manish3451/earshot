@@ -200,7 +200,7 @@ CASES: dict[str, Case] = {
         Case(
             id="free_talk",
             title="Free talk",
-            blurb="Just talk: Meera is relaxed, follows your Hindi or English, and can check the news.",
+            blurb="Just talk: Meera (or Kabir) is relaxed, speaks Hindi or English, and checks the news.",
             kind="chat",
             brand={"en": "Meera", "hi": "मीरा"},
             purpose="",

@@ -43,6 +43,7 @@ class StartIn(BaseModel):
     instructions: str = Field(default="", max_length=MAX_PROMPT)  # milestone 2: the operator's own steps
     tools: list[str] | None = Field(default=None, max_length=20)  # with instructions: which of the case's tools
     model: str | None = Field(default=None, max_length=80)  # the page's model pick (adapters.MODEL_CHOICES)
+    voice: Literal["female", "male"] = "female"  # who the agent is: Nivedita or Abhay, and the Hindi forms to match
 
 
 class SayIn(BaseModel):
@@ -174,7 +175,7 @@ async def rescue(ws: WebSocket) -> None:
                     dms = fresh_dms()  # every call starts from the same clean data
                     case = with_instructions(case_for(start.case, start.awb), start.instructions, start.tools)
                     brain = brain_for(start.model, ws.app.state.rescue_brain, ws.app.state.llm)
-                    call = RescueCall(dms, start.awb, brain, case=case)
+                    call = RescueCall(dms, start.awb, brain, case=case, voice=start.voice)
                     await ws.send_json(
                         {
                             "type": "call",

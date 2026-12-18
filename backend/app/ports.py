@@ -38,8 +38,9 @@ class Ears(Protocol):
 
 
 class Voice(Protocol):
-    def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
-        """One sentence → 16-bit mono PCM at 24 kHz, chunk by chunk as it is made. language: hi|hinglish|en."""
+    def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
+        """One sentence → 16-bit mono PCM at 24 kHz, chunk by chunk as it is made. language: hi|hinglish|en.
+        voice: the speaker's name (Nivedita | Abhay); None = the service's default."""
         ...
 
 

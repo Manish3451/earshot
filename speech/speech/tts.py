@@ -32,7 +32,7 @@ DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 class MacSayVoice:
     name = "macOS say (stand-in for Maya 2)"
 
-    async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
+    async def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         voice = "Lekha" if DEVANAGARI.search(text) or language == "hi" else "Rishi"
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             # Run `say` as a separate process WITHOUT blocking the server (others can be served meanwhile).
@@ -48,8 +48,8 @@ class MacSayVoice:
 class Maya2Voice:
     """Talks to Maya 2's own server (python -m maya3.server) through its OpenAI-style /v1/audio/speech."""
 
-    # Nivedita: "natural conversational style, trained on English and Hindi" (Maya 2 README). Try Abhay (male),
-    # or the all-language Ahana, with MAYA2_VOICE. Same voice for both languages, so the caller hears one person.
+    # Nivedita (female) and Abhay (male): both "natural conversational style, trained on English and Hindi" (Maya 2
+    # README). MAYA2_VOICE is the default; a /tts request may pick the other one. Same voice for both languages.
     def __init__(self, url: str, voice: str = "Nivedita", temperature: float | None = None):
         self.url = url.rstrip("/")
         self.voice = voice
@@ -57,12 +57,12 @@ class Maya2Voice:
         self.name = f"Maya 2 Native ({voice})" + (f", temperature {temperature}" if temperature else "")
         self.http = httpx.AsyncClient(timeout=30.0)
 
-    async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
+    async def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         lang = "en" if language == "en" else "hi"  # Maya 2 has no "hinglish"; Hindi voices read Roman Hinglish
         body = {
             "input": text,
             "language": lang,
-            "voice": self.voice,
+            "voice": voice or self.voice,
             "response_format": "pcm",
             "normalize": True,
         }
@@ -78,7 +78,7 @@ class Maya2Voice:
 class FakeVoice:
     name = "fake (silence)"
 
-    async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
+    async def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         yield b"\x00\x00" * (RATE // 10)  # 100 ms of silence per sentence
 
 

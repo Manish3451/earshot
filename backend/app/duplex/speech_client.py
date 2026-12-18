@@ -57,8 +57,9 @@ class SpeechClient:
         r.raise_for_status()
         return {"ok": True, **r.json()}
 
-    async def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
-        async with self.http.stream("POST", f"{self.url}/tts", json={"text": text, "language": language}) as r:
+    async def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
+        body = {"text": text, "language": language} | ({"voice": voice} if voice else {})
+        async with self.http.stream("POST", f"{self.url}/tts", json=body) as r:
             r.raise_for_status()
             async for chunk in r.aiter_bytes():
                 if chunk:
@@ -80,7 +81,7 @@ class FakeSpeech:
     async def stt_file(self, audio: bytes) -> dict[str, Any]:
         return {"text": self.heard, "ms": 0.0, "device": "none"}
 
-    async def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
+    async def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         yield b"\x00\x00" * 2_400  # 100 ms at 24 kHz
 
     async def health(self, timeout: float = 5.0) -> dict[str, Any]:

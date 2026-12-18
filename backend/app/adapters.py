@@ -36,8 +36,8 @@ class MixedSpeech:
     async def stt_file(self, audio: bytes) -> dict[str, Any]:
         return await self.ears.stt_file(audio)
 
-    def tts(self, text: str, language: str) -> AsyncIterator[bytes]:
-        return self.voice.tts(text, language)
+    def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
+        return self.voice.tts(text, language, voice)
 
     async def health(self, timeout: float = 5.0) -> dict[str, Any]:
         e, v = await self.ears.health(timeout), await self.voice.health(timeout)

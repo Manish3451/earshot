@@ -7,7 +7,13 @@ import { api } from "../lib/api";
 import type { CaseInfo } from "../lib/useLiveCall";
 
 export type CaseRow = CaseInfo & { tools: string[]; records: { ref: string; name: string; line: string }[] };
-export type StartMsg = { awb: string; case: string; model?: string; instructions?: string; tools?: string[] };
+export type Voice = "female" | "male";
+export type StartMsg = { awb: string; case: string; model?: string; voice?: Voice; instructions?: string; tools?: string[] };
+// Who speaks: Maya 2's two conversational Hindi + English voices. The server writes the Hindi forms to match.
+export const VOICES: { id: Voice; label: string; persona: string }[] = [
+  { id: "female", label: "Female · Nivedita", persona: "Meera" },
+  { id: "male", label: "Male · Abhay", persona: "Kabir" },
+];
 export type ModelRow = { id: string; label: string; price: string; tested: boolean };
 
 const MAX = 1500; // backend MAX_PROMPT
@@ -40,6 +46,7 @@ export function useCaseSetup() {
   const [off, setOff] = useState<string[]>([]); // tools you unticked
   const [models, setModels] = useState<ModelRow[]>([]); // the server's fixed list (backend/app/adapters.py)
   const [model, setModel] = useState("keyword");
+  const [voice, setVoice] = useState<Voice>("female");
 
   useEffect(() => {
     api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
@@ -62,11 +69,11 @@ export function useCaseSetup() {
   const toggleTool = (t: string) => setOff((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
   const start = (): StartMsg => {
     const text = instructions.trim();
-    const base = { awb: ref, case: caseId, model };
+    const base = { awb: ref, case: caseId, model, voice };
     if (!text) return base;
     return { ...base, instructions: text, tools: (picked?.tools ?? []).filter((t) => !off.includes(t)) };
   };
-  return { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel, instructions, setInstructions, off, toggleTool, start, keywordBrain };
+  return { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel, voice, setVoice, instructions, setInstructions, off, toggleTool, start, keywordBrain };
 }
 
 type Setup = ReturnType<typeof useCaseSetup>;
@@ -82,7 +89,7 @@ const SHORT: Record<string, string> = {
 };
 
 export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean }) {
-  const { cases, caseId, chooseCase, picked, ref, setRef, models, model, setModel } = setup;
+  const { cases, caseId, chooseCase, picked, ref, setRef, models, model, setModel, voice, setVoice } = setup;
   const m = models.find((x) => x.id === model);
   return (
     <div className="flex flex-col gap-7">
@@ -131,6 +138,21 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
       {picked?.kind === "chat" && model === "keyword" && (
         <p className="-mt-3 text-sm text-accent-2-ink">Free talk needs an AI brain: the keyword rules only know fixed sentences. Pick a model above.</p>
       )}
+      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+        <legend className="mb-2 text-sm font-medium text-ink-2">Voice</legend>
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {VOICES.map((v) => (
+            <label
+              key={v.id}
+              className={`field-lg flex cursor-pointer items-center gap-3.5 ${v.id === voice ? "border-accent shadow-[inset_0_0_0_0.5px_var(--color-accent)]" : "hover:border-muted"}`}
+            >
+              <input type="radio" name="call-voice" className="h-4.5 w-4.5 accent-accent" checked={v.id === voice} onChange={() => setVoice(v.id)} />
+              <span className="flex-1">{v.label}</span>
+              {picked?.kind === "chat" && <span className="text-[13px] text-muted">{v.persona}</span>}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <Instructions setup={setup} disabled={disabled} plain />
     </div>
   );

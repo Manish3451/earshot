@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.core.llm import LLMClient, LLMResult, ToolCall
-from app.rescue.agent import OnText, RescueCall
+from app.rescue.agent import OnText, RescueCall, voiced
 from app.rescue.toolbox import specs_for
 
 
@@ -363,7 +363,7 @@ class KeywordBrain:
         assert call.case is not None
         case = call.case
         brand = case.brand["hi" if lang == "hi" else "en"]
-        say = lambda key, **kw: (T[key][lang].format(brand=brand, **kw), None)  # noqa: E731
+        say = lambda key, **kw: (voiced(T[key][lang].format(brand=brand, **kw), call.voice), None)  # noqa: E731
         act = lambda name, **args: ("", (name, args))  # noqa: E731
         # Did we already ask for THIS stage in this turn? (Checking "any set_stage" was a bug: "haan, kal shaam"
         # verifies AND asks for a slot in one sentence, so set_stage(EXPLAIN) blocked set_stage(CONFIRM).)

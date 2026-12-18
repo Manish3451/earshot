@@ -81,7 +81,7 @@ class FakeSpeech:
     async def aclose(self) -> None:
         return None
 
-    async def tts(self, text: str, language: str):
+    async def tts(self, text: str, language: str, voice: str | None = None):
         self.spoken.append(text)
         for _ in range(2):
             yield b"\x01\x00" * 480  # 20 ms of 24 kHz audio per chunk
@@ -265,11 +265,11 @@ class TimedSpeech(FakeSpeech):
         super().__init__(heard)
         self.spoken_at: list[float] = []
 
-    async def tts(self, text: str, language: str):
+    async def tts(self, text: str, language: str, voice: str | None = None):
         import time
 
         self.spoken_at.append(time.perf_counter())
-        async for chunk in super().tts(text, language):
+        async for chunk in super().tts(text, language, voice):
             yield chunk
 
 
@@ -315,7 +315,7 @@ def test_speech_is_confirmed_once_after_500_ms_and_a_cough_never_is():
 
 
 class LongVoiceSpeech(FakeSpeech):
-    async def tts(self, text: str, language: str):
+    async def tts(self, text: str, language: str, voice: str | None = None):
         self.spoken.append(text)
         yield b"\x01\x00" * 24_000  # 1 s of audio per sentence: the agent is still "talking" when we cut in
 

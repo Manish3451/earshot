@@ -6,7 +6,7 @@
 // All call logic lives in lib/useLiveCall.ts; this file only draws it.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { SetupForm, useCaseSetup } from "../components/CaseSetup";
+import { SetupForm, useCaseSetup, VOICES } from "../components/CaseSetup";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
 // What the pill under the voice blob says, and which animation the blob plays (index.css, .blob).
@@ -151,7 +151,7 @@ export default function Call() {
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-muted">
             {voice}
             <span>Hearing: Maya Transcribe</span>
-            <span>Voice: Maya 2 · Nivedita</span>
+            <span>Voice: Maya 2 · {setup.voice === "male" ? "Abhay" : "Nivedita"}</span>
           </div>
         </section>
         <section aria-label="Set up the call" className="flex min-w-0 flex-[1_1_440px] flex-col gap-7 p-8 md:p-14">
@@ -173,7 +173,8 @@ export default function Call() {
   // ---- the call screen --------------------------------------------------------------------------------------
   const mode = c.youTalking && live ? "you" : c.state;
   const first = (c.shipment?.customer_name ?? setup.picked?.records.find((r) => r.ref === setup.ref)?.name ?? "the customer").split(" ")[0];
-  const chat = (c.caseInfo ?? setup.picked)?.kind === "chat"; // free talk: Meera, no record, no steps
+  const chat = (c.caseInfo ?? setup.picked)?.kind === "chat"; // free talk: Meera or Kabir, no record, no steps
+  const persona = VOICES.find((v) => v.id === setup.voice)?.persona ?? "Meera";
   const [pill, blob] = MODES[mode];
   const at = STAGES.indexOf(c.stage);
   const info = c.caseInfo ?? setup.picked;
@@ -195,7 +196,7 @@ export default function Call() {
     <div className="flex min-h-[calc(100vh-7.5rem)] flex-col gap-6 px-2 md:px-6">
       <header className="flex flex-wrap items-center justify-between gap-5 pt-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[17px] font-medium">{chat ? "Talking with Meera" : (c.shipment?.customer_name ?? first)}</span>
+          <span className="text-[17px] font-medium">{chat ? `Talking with ${persona}` : (c.shipment?.customer_name ?? first)}</span>
           <span className="text-[13px] text-muted">
             {chat ? `${info?.title ?? "Free talk"} · Hindi or English · ${clock(seconds)}` : `${info?.title ?? "Call"} · ${c.shipment?.awb ?? c.shipment?.id ?? setup.ref} · ${clock(seconds)}`}
           </span>
@@ -228,7 +229,7 @@ export default function Call() {
         <section aria-label="Conversation" aria-live="polite" className="flex min-w-0 flex-[1_1_420px] flex-col gap-6.5">
           {shown.length === 0 && !c.partial && <p className="text-xl text-muted">{c.state === "connecting" ? "Connecting the call…" : "The agent speaks first. Captions appear here."}</p>}
           {shown.map((l, i) => (
-            <Said key={c.lines.length - shown.length + i} line={l} name={chat ? "You" : first} agent={chat ? "Meera" : "Agent"} latest={!c.partial && i === shown.length - 1} timingsOn={timingsOn} />
+            <Said key={c.lines.length - shown.length + i} line={l} name={chat ? "You" : first} agent={chat ? persona : "Agent"} latest={!c.partial && i === shown.length - 1} timingsOn={timingsOn} />
           ))}
           {c.partial && (
             <div className="flex flex-col gap-1.5">

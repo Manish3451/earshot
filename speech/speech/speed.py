@@ -82,9 +82,9 @@ class FasterVoice:
         self.voice, self.speed = voice, speed
         self.name = f"{voice.name}, {speed}x"
 
-    async def stream(self, text: str, language: str) -> AsyncIterator[bytes]:
+    async def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         s = Stretcher(self.speed)
-        async for chunk in self.voice.stream(text, language):
+        async for chunk in self.voice.stream(text, language, voice):
             if out := s.push(chunk):
                 yield out
         yield s.flush()
