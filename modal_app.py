@@ -69,7 +69,7 @@ image = (
     timeout=3600,  # a live call is one long WebSocket
 )
 @modal.concurrent(max_inputs=50)  # many requests at once (page, API, calls) in the one copy
-@modal.asgi_app()
+@modal.asgi_app(label="earshot")  # the URL: https://manishmandal192--earshot.us-east.modal.run
 def web():
     import sys
 

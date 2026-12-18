@@ -115,7 +115,7 @@ The backend + UI run on Modal (us-east), next to the speech GPU: `modal_app.py` 
 that sleeps after 5 idle minutes (no cost then) and starts in about 5 s. Measured: first real sentence 1.96 s (median)
 instead of 4.76 s from the Mac (EVAL 7s).
 
-Live URL: https://manishmandal192--earshot-app-web.us-east.modal.run (passcode screen first).
+Live URL: https://manishmandal192--earshot.us-east.modal.run (passcode screen first).
 
 ### One time
 1. The passcode: `.env.deploy` (git-ignored, mode 600) holds `ACCESS_CODE=...`. Share it only with testers.
@@ -140,3 +140,9 @@ If you changed `speech/`, also: `cd speech && ~/.local/bin/modal deploy modal_ap
 
 ### Off
 `~/.local/bin/modal app stop earshot-app` (the URL stops working; deploy again to bring it back).
+
+### Auto-deploy from GitHub
+Every push to `main` runs the checks in `.github/workflows/ci.yml`; if they pass, the `deploy` job runs `modal deploy`
+for the app (and for the speech service when `speech/` changed), then checks `/api/health`. It needs the repo
+secrets `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` (GitHub → Settings → Secrets and variables → Actions). Other
+branches only run the checks.
