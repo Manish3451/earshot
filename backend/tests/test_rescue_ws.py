@@ -34,7 +34,7 @@ def test_a_whole_rescue_call(client):
         call = ws.receive_json()
         assert call["type"] == "call" and call["simulated"] is True
         greet, _ = agent_turn(ws)
-        assert "Rahul" in greet["say"] and greet["stage"] == "VERIFY"
+        assert "राहुल" in greet["say"] and greet["stage"] == "VERIFY"
         for line in ["Haan, main Rahul.", "Kal shaam ko bhej do."]:
             ws.send_json({"type": "say", "text": line})
             agent_turn(ws)

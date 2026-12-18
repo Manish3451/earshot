@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.core.llm import LLMClient, LLMResult, ToolCall
-from app.rescue.agent import OnText, RescueCall, voiced
+from app.rescue.agent import OnText, RescueCall, first_name, voiced
 from app.rescue.toolbox import specs_for
 
 
@@ -375,7 +375,7 @@ class KeywordBrain:
         if "escalate" in ok:
             return say("wrong_person" if s.get("escalated_for") == "wrong_person" else "escalated")
         if call.last_customer_text is None:
-            return say("greet", name=call.shipment["customer_name"].split()[0])
+            return say("greet", name=first_name(call.shipment["customer_name"], lang))
 
         if call.stage == "VERIFY":
             if has(text, WRONG_PERSON):
@@ -388,7 +388,7 @@ class KeywordBrain:
                 )
             if has(text, YES):
                 return act("set_stage", stage="EXPLAIN")
-            return say("greet", name=call.shipment["customer_name"].split()[0])
+            return say("greet", name=first_name(call.shipment["customer_name"], lang))
 
         # From here on, the customer is verified.
         if case.id == "clinic_reminder":

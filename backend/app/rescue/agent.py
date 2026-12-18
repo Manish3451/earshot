@@ -76,6 +76,17 @@ def voiced(text: str, voice: str) -> str:
     return text
 
 
+# The customer's first name as the voice should read it. A Roman "Rahul" inside a Hindi sentence made the voice
+# stumble on the name (live call, 2026-12-18): Hindi lines get the Devanagari spelling. The demo records' names only
+# (dms/store.py); an unknown name stays as written.
+NAME_HI = {"Rahul": "राहुल", "Sunita": "सुनीता", "Arjun": "अर्जुन"}
+
+
+def first_name(full: str, lang: str) -> str:
+    first = full.split()[0]
+    return NAME_HI.get(first, first) if lang == "hi" else first
+
+
 # Free talk (cases.py, kind "chat"): a relaxed friend, not an agent. Its own greeting, prompt and "let me check".
 CHAT_GREETING = {"en": "Hi! I'm Meera. So, what's up today?", "hi": "हाय! मैं मीरा। बताओ, आज क्या चल रहा है?"}
 CHAT_CHECK = {"en": "Wait, let me check.", "hi": "रुको, देखती हूँ।"}  # said while search_news runs (~1 s)
@@ -366,7 +377,7 @@ class RescueCall:
             greeting = voiced(
                 CHAT_GREETING[lang]
                 if chat
-                else GREETING[lang].format(brand=self.brand, first=self.shipment["customer_name"].split()[0]),
+                else GREETING[lang].format(brand=self.brand, first=first_name(self.shipment["customer_name"], lang)),
                 self.voice,
             )
             self.messages.append({"role": "assistant", "content": greeting})

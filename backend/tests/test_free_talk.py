@@ -126,3 +126,32 @@ def test_the_page_lists_free_talk_and_warns_about_the_keyword_brain():
             ws.send_json({"type": "start", "awb": TALK, "case": "free_talk"})
             info = ws.receive_json()
     assert "Free talk needs an AI brain" in info["case"]["warning"]
+
+
+def test_news_retries_once_on_429_and_remembers_the_answer(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    monkeypatch.setattr(news, "RETRY_WAIT_S", 0)
+    news._cache.clear()
+    calls = []
+    feed = (
+        "<rss><channel><item><title>Big news</title>"
+        "<pubDate>Fri, 18 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>"
+    )
+
+    def handle(req):
+        calls.append(1)
+        return httpx.Response(429) if len(calls) == 1 else httpx.Response(200, text=feed)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            first = await news.search_news("cricket", http)
+            again = await news.search_news("Cricket", http)  # same topic: from memory
+            return first, again
+
+    first, again = asyncio.run(go())
+    assert first["ok"] and first["headlines"][0]["title"] == "Big news"
+    assert again == first and len(calls) == 2  # one 429, one retry, then nothing more
+    news._cache.clear()

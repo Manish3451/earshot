@@ -1,0 +1,269 @@
+{
+ "start": {
+  "awb": "AWB1001",
+  "case": "failed_delivery",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "voice": "female"
+ },
+ "duration": 69.967,
+ "events": [
+  {
+   "t": 0.057,
+   "type": "agent_say",
+   "text": "नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ।",
+   "ack": false
+  },
+  {
+   "t": 0.057,
+   "type": "turn",
+   "cost_usd": 0.0,
+   "done": false,
+   "tools": []
+  },
+  {
+   "t": 0.058,
+   "type": "dms",
+   "status": "FAILED_ATTEMPT"
+  },
+  {
+   "t": 4.487,
+   "type": "agent_say",
+   "text": "क्या मेरी बात राहुल जी से हो रही है?",
+   "ack": false
+  },
+  {
+   "t": 3.212,
+   "type": "timings",
+   "endpoint_wait_ms": 0,
+   "first_sentence_ms": 0.8,
+   "agent_ms": 1.2,
+   "llm_first_text_ms": 0.0,
+   "first_audio_ms": 1180.8
+  },
+  {
+   "t": 8.063,
+   "type": "customer_audio",
+   "clip": "cust_1.pcm",
+   "dur": 2.175
+  },
+  {
+   "t": 10.63,
+   "type": "agent_say",
+   "text": "अच्छा।",
+   "ack": true
+  },
+  {
+   "t": 12.008,
+   "type": "heard",
+   "text": "हाँ जी मैं राहुल बोल रहा हूँ"
+  },
+  {
+   "t": 15.255,
+   "type": "agent_say",
+   "text": "हाँ, बिल्कुल।",
+   "ack": false
+  },
+  {
+   "t": 15.583,
+   "type": "turn",
+   "cost_usd": 0.0002307888,
+   "done": false,
+   "tools": []
+  },
+  {
+   "t": 15.583,
+   "type": "dms",
+   "status": "FAILED_ATTEMPT"
+  },
+  {
+   "t": 17.529,
+   "type": "agent_say",
+   "text": "आपका पार्सल आज डिलीवर नहीं हो पाया, क्योंकि घर पर कोई रिसीव करने के लिए मौजूद नहीं था। अब आप क्या करना चाहेंगे, दोबारा डिलीवरी करवाएँ?",
+   "ack": false
+  },
+  {
+   "t": 18.558,
+   "type": "timings",
+   "endpoint_wait_ms": 704,
+   "ack_audio_ms": 1055.6,
+   "early_stt": true,
+   "early_stt_took_ms": 1921.7,
+   "stt_ms": 1379.1,
+   "first_sentence_ms": 3245.4,
+   "agent_ms": 3574.1,
+   "llm_first_text_ms": 3149.4,
+   "first_audio_ms": 4996.6
+  },
+  {
+   "t": 26.229,
+   "type": "customer_audio",
+   "clip": "cust_2.pcm",
+   "dur": 2.355
+  },
+  {
+   "t": 28.952,
+   "type": "agent_say",
+   "text": "हम्म।",
+   "ack": true
+  },
+  {
+   "t": 29.175,
+   "type": "heard",
+   "text": "अच्छा कल शाम को भेज दीजिए"
+  },
+  {
+   "t": 31.048,
+   "type": "agent_say",
+   "text": "ठीक है, देखती हूँ।",
+   "ack": false
+  },
+  {
+   "t": 30.94,
+   "type": "turn",
+   "cost_usd": 4.09152e-05,
+   "done": false,
+   "tools": []
+  },
+  {
+   "t": 30.94,
+   "type": "dms",
+   "status": "FAILED_ATTEMPT"
+  },
+  {
+   "t": 33.152,
+   "type": "agent_say",
+   "text": "कल शाम पाँच से सात का स्लॉट है, वह ठीक रहेगा आपको?",
+   "ack": false
+  },
+  {
+   "t": 33.288,
+   "type": "timings",
+   "endpoint_wait_ms": 704,
+   "early_stt": true,
+   "early_stt_took_ms": 764.6,
+   "stt_ms": 223.9,
+   "ack_audio_ms": 1074.8,
+   "first_sentence_ms": 1592.2,
+   "agent_ms": 1764.1,
+   "llm_first_text_ms": 1482.5,
+   "first_audio_ms": 2172.1
+  },
+  {
+   "t": 38.434,
+   "type": "customer_audio",
+   "clip": "cust_3.pcm",
+   "dur": 2.745
+  },
+  {
+   "t": 41.516,
+   "type": "agent_say",
+   "text": "जी।",
+   "ack": true
+  },
+  {
+   "t": 42.764,
+   "type": "heard",
+   "text": "हाँ पाँच से सात ठीक है।"
+  },
+  {
+   "t": 45.601,
+   "type": "agent_say",
+   "text": "बस एक सेकंड।",
+   "ack": false
+  },
+  {
+   "t": 45.991,
+   "type": "turn",
+   "cost_usd": 0.000312864,
+   "done": false,
+   "tools": [
+    {
+     "name": "reschedule",
+     "args": {
+      "slot_id": 3,
+      "customer_confirmed_identity": true
+     },
+     "ok": true
+    }
+   ]
+  },
+  {
+   "t": 45.991,
+   "type": "dms",
+   "status": "RESCHEDULED"
+  },
+  {
+   "t": 48.015,
+   "type": "agent_say",
+   "text": "बुक हो गया! कल शाम पाँच से सात बजे के बीच पार्सल आ जाएगा। ड्राइवर के लिए कोई खास इंस्ट्रक्शन देना है, जैसे गेट या गार्ड?",
+   "ack": false
+  },
+  {
+   "t": 49.083,
+   "type": "timings",
+   "endpoint_wait_ms": 704,
+   "ack_audio_ms": 1032.1,
+   "early_stt": true,
+   "early_stt_took_ms": 1785.7,
+   "stt_ms": 1247.9,
+   "first_sentence_ms": 2836.3,
+   "first_audio_ms": 4460.2,
+   "agent_ms": 3226.0,
+   "llm_first_text_ms": 2834.9
+  },
+  {
+   "t": 56.945,
+   "type": "customer_audio",
+   "clip": "cust_4.pcm",
+   "dur": 1.65
+  },
+  {
+   "t": 58.925,
+   "type": "agent_say",
+   "text": "अच्छा।",
+   "ack": true
+  },
+  {
+   "t": 60.088,
+   "type": "heard",
+   "text": "बढ़िया thank you"
+  },
+  {
+   "t": 61.002,
+   "type": "agent_say",
+   "text": "बहुत बढ़िया,",
+   "ack": false
+  },
+  {
+   "t": 61.136,
+   "type": "turn",
+   "cost_usd": 4.57296e-05,
+   "done": false,
+   "tools": []
+  },
+  {
+   "t": 61.136,
+   "type": "dms",
+   "status": "RESCHEDULED"
+  },
+  {
+   "t": 62.601,
+   "type": "agent_say",
+   "text": "राहुल जी! कल शाम पाँच से सात बजे पार्सल पहुँच जाएगा, धन्यवाद!",
+   "ack": false
+  },
+  {
+   "t": 63.359,
+   "type": "timings",
+   "endpoint_wait_ms": 704,
+   "ack_audio_ms": 0.4,
+   "early_stt": true,
+   "early_stt_took_ms": 1699.5,
+   "stt_ms": 1163.5,
+   "first_sentence_ms": 913.5,
+   "agent_ms": 1047.0,
+   "llm_first_text_ms": 796.0,
+   "first_audio_ms": 2460.5
+  }
+ ]
+}

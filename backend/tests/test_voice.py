@@ -48,3 +48,8 @@ def test_free_talk_with_a_male_voice_is_kabir():
 def test_the_male_delivery_greeting_says_bol_raha_hoon():
     t = asyncio.run(call("AWB1001", "male").turn(""))
     assert "बोल रहा हूँ" in t.say and "रही हूँ" not in t.say  # "बात हो रही है" stays: बात is feminine
+
+
+def test_the_hindi_greeting_says_the_name_in_devanagari():
+    t = asyncio.run(call("AWB1001", "female").turn(""))
+    assert "राहुल जी" in t.say and "Rahul" not in t.say

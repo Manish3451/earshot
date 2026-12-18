@@ -426,7 +426,7 @@ async def test_the_greeting_needs_no_model_and_speaks_as_a_woman_in_devanagari(d
 
     t = await RescueCall(dms, "AWB1001", brain, today=TODAY).turn(None, on_say)
     assert brain.calls == 0 and t.cost_usd == 0.0  # no round trip at all
-    assert spoken == ["नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात Rahul जी से हो रही है?"]
+    assert spoken == ["नमस्ते, मैं अर्थशॉट डिलीवरी से बोल रही हूँ। क्या मेरी बात राहुल जी से हो रही है?"]
     t = await RescueCall(dms, "AWB1004", TalkingBrain([]), today=TODAY).turn(None)  # an English-speaking customer?
     assert "रही" in t.say or t.say.startswith("Hello")
 

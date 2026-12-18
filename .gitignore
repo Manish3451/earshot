@@ -13,3 +13,8 @@ backend/eval/results_simulated.json
 *.tsbuildinfo
 voice_try/
 .env.deploy
+
+# demo video: renders and raw recordings stay out of git
+video/out/
+video/node_modules/
+video/material/raw/

@@ -118,7 +118,7 @@ def test_a_live_call_hears_thinks_and_speaks(client):
     with client.websocket_connect("/ws/duplex") as ws:
         ws.send_json({"type": "start", "awb": "AWB1001"})
         msgs, audio = read_until(ws, "listening")  # the greeting is spoken first
-        assert msgs[0]["type"] == "call" and audio and "Rahul" in " ".join(fake.spoken)  # spoken sentence by sentence
+        assert msgs[0]["type"] == "call" and audio and "राहुल" in " ".join(fake.spoken)  # spoken sentence by sentence
         for _ in range(2):
             ws.send_bytes(utterance())
             msgs, audio = read_until(ws, "listening")

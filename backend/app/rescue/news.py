@@ -10,6 +10,8 @@ On any failure the tool says so (ok=false) and the model tells the caller it cou
 
 from __future__ import annotations
 
+import asyncio
+import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -42,9 +44,20 @@ def parse(xml: str, limit: int = MAX_ITEMS) -> list[dict[str, str]]:
     return items
 
 
+# Google News sometimes answers 429 (too many requests) to automated readers (seen 2026-12-18). So: keep each
+# answer for 10 minutes (news doesn't change by the second, and repeat questions cost Google nothing), and on a 429
+# wait a moment and try once more.
+CACHE_S = 600
+RETRY_WAIT_S = 1.0
+_cache: dict[str, tuple[float, list[dict[str, str]]]] = {}
+
+
 async def search_news(query: str, http: httpx.AsyncClient | None = None) -> dict[str, Any]:
     """Latest headlines for a topic; an empty query gives today's top stories (India edition, English)."""
     query = query.strip()[:120]
+    hit = _cache.get(query.lower())
+    if hit and time.monotonic() - hit[0] < CACHE_S:
+        return {"ok": True, "headlines": hit[1]}
     params = {"hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
     url = FEED if query else TOP
     if query:
@@ -53,6 +66,9 @@ async def search_news(query: str, http: httpx.AsyncClient | None = None) -> dict
     client = http or httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=True)
     try:
         r = await client.get(url, params=params)
+        if r.status_code == 429:  # rate-limited: one more try after a pause
+            await asyncio.sleep(RETRY_WAIT_S)
+            r = await client.get(url, params=params)
         r.raise_for_status()
         items = parse(r.text)
     except (httpx.HTTPError, ET.ParseError) as e:
@@ -62,4 +78,5 @@ async def search_news(query: str, http: httpx.AsyncClient | None = None) -> dict
             await client.aclose()
     if not items:
         return {"ok": True, "headlines": [], "note": "no headlines found for that; say so, don't guess"}
+    _cache[query.lower()] = (time.monotonic(), items)
     return {"ok": True, "headlines": items}
