@@ -268,3 +268,19 @@ One agent, four jobs (`backend/app/rescue/cases.py`): failed delivery, cash on d
 | original 10 failed deliveries (unchanged check) | 10/10 (as before) | 2/10 (as before) |
 
 The keyword rules and the new scripts were written together, so 11/11 shows the plumbing works (tools, rules, database, scorer), not that the cases are robust. The real test is an LLM run (`--set cases --brain llm`), not done: it needs paid model calls. The failed-delivery prompt was checked word for word against the one the paid evals used (only line breaks moved).
+
+### 7r. Speech on Modal (2026-12-18, L40S, region us-east, measured from a Mac in India)
+
+`speech/modal_app.py`, deployed with `modal deploy`. Same models, voice Nivedita at 1.25x. Clip: `speech/samples/hi_reschedule.wav` (3.7 s). TTS: one 13-word Hindi sentence. 3 runs each, the client reusing one connection (as the app does).
+
+| | measured |
+|---|---|
+| cold start (asleep → first `/health` answer) | **80.4 s** (1 run) |
+| round trip, `/health` | 345–357 ms |
+| STT total / GPU only | 678–1592 ms / **235–248 ms** (GPU same as the 4090) |
+| TTS first audio / all | **382–387 ms** / 1212–1356 ms for 3.6–4.1 s of audio |
+| a fresh connection per request (curl) | ~1.0–1.1 s extra per request (TLS handshake across the ocean) |
+
+Reading: the GPU is as fast as the pod, but each request crosses India ↔ US (~350 ms). From the Mac a turn pays that twice (STT, then TTS). Fix for production: run the app in the same region as the GPU (Render US East), so only the browser's audio stream crosses the ocean, once per direction. Not measured yet.
+
+One failed start first: `httpx` was a dev-only dependency, containers crash-looped for ~10 min (backed off; stopped by hand). Fixed in `pyproject.toml`; `download()` now imports the server on a CPU first, so a missing library fails there.

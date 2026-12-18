@@ -7,10 +7,11 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "transformers==5.20.2", "torch==2.15.0", "accelerate==1.15.0", "soundfile==0.14.0", "librosa==1.0.0",
   "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "numpy", "onnxruntime==1.32.0",
+  "httpx==0.29.0",  # tts.py talks to Maya 2 with it: a run-time need, not only for tests
 ]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.7", "httpx==0.29.0"]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
 
 [tool.ruff]
 line-length = 120

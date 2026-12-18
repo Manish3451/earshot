@@ -79,8 +79,14 @@ image = (
 
 @app.function(image=image, volumes={HF: hf_cache}, timeout=3600)
 def download() -> None:
-    """Once: put the model weights on the Volume, so a wake-up reads them instead of downloading them."""
+    """Once: put the model weights on the Volume, so a wake-up reads them instead of downloading them.
+
+    Also a cheap safety check: it imports the speech service here, on a CPU. A missing library then fails in
+    this run, not in a GPU container that crash-loops (that happened once: httpx was only a dev dependency).
+    """
     from huggingface_hub import snapshot_download
+
+    import speech.server  # noqa: F401
 
     for repo in MODELS:
         print("downloading", repo)
