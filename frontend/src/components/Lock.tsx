@@ -1,10 +1,11 @@
 // The way in. The server says how (GET /api/auth/config), then this shows the right door:
 //   "open"     local development: straight to the app
 //   "code"     the passcode screen (ACCESS_CODE on the server)
-//   "supabase" "Continue with Google" (M3): invite-only; the login token is sent with every request
+//   "supabase" "Continue with Google" (M3): open sign-up (each person: DAILY_CALL_LIMIT live calls a day); the
+//              login token is sent with every request
 //
 //   Google login: button ─► Google ─► Supabase ─► back to this page with a session ─► token saved ─► the app
-//   Not invited: Supabase sends the page back with an error ─► "You're not invited yet"
+//   Refused (e.g. sign-ups switched off again in Supabase): the page comes back with an error ─► shown as is
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../lib/api";
@@ -38,7 +39,7 @@ function GoogleDoor({ url, anonKey, children }: { url: string; anonKey: string; 
     const p = new URLSearchParams(location.search + "&" + location.hash.slice(1));
     const why = p.get("error_description");
     if (why) history.replaceState(null, "", location.pathname);
-    return why ? (/signup/i.test(why) ? "This Google account is not invited yet. Ask the owner for an invite." : why) : null;
+    return why ? (/signup/i.test(why) ? "New sign-ups are closed right now. Try again later." : why) : null;
   });
 
   useEffect(() => {
@@ -58,7 +59,7 @@ function GoogleDoor({ url, anonKey, children }: { url: string; anonKey: string; 
 
   const google = () => void supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
   return (
-    <Door text="A private demo, by invitation. Sign in with the Google account you were invited with.">
+    <Door text="A voice agent that speaks Hindi and English. Sign in with Google to try it: free, a few calls a day.">
       {refused && <p className="text-sm text-error">{refused}</p>}
       <button type="button" onClick={google} className="inline-flex min-h-[52px] items-center justify-center gap-3 rounded-[14px] bg-accent text-accent-ink">
         <GoogleMark />

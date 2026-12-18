@@ -133,7 +133,7 @@ If you changed `speech/`, also: `cd speech && ~/.local/bin/modal deploy modal_ap
 ### Safety
 - Without the passcode, every `/api/*` and `/ws/*` request is refused (401, or the socket closes with 4401). The page
   itself and `/api/health` are open: nothing secret or costly there.
-- Spending: `LLM_MAX_COST_USD=0.50` per running copy (it resets when the app sleeps and wakes), at most one copy
+- Spending: `DAILY_CALL_LIMIT=20` live calls per person per day, `LLM_MAX_COST_USD=0.50` per running copy (it resets when the app sleeps and wakes), at most one copy
   (`max_containers=1`), and your OpenRouter key's own credit limit on top. The GPU: at most one container, 10 idle
   minutes, and your $10 Modal budget.
 - Call log: `/data/calls.db` on the Modal Volume `earshot-app-data` (the "Past calls" tab).
@@ -149,7 +149,8 @@ branches only run the checks.
 
 ## E. Google login with Supabase (M3, 2026-12-18): replaces the passcode
 
-Invite-only Google sign-in, and every live call saved in Supabase Postgres under the person who made it.
+Google sign-in, open to anyone since 2026-12-18 (each person: 20 live calls a day), and every live call saved in
+Supabase Postgres under the person who made it. (It started invite-only; to go back, turn sign-ups off again.)
 Tables and rules: `supabase/migrations/0001_calls.sql` (run once in the SQL Editor). Code: `backend/app/core/auth.py`
 (checks the login token), `backend/app/supabase_log.py` (the call log), `frontend/src/components/Lock.tsx` (the login).
 
@@ -164,10 +165,11 @@ All three Supabase values set: the login replaces the passcode. Any one missing:
 
 ### Supabase dashboard (done once)
 - Authentication → Sign In / Providers → **Google** on (Client ID + secret from Google Cloud → Google Auth Platform → Clients;
-  redirect URI `https://ivjsidifuakmjybeewnv.supabase.co/auth/v1/callback`), **"Allow new users to sign up" off**.
+  redirect URI `https://ivjsidifuakmjybeewnv.supabase.co/auth/v1/callback`), **"Allow new users to sign up" on**.
+- Google Cloud → Google Auth Platform → Audience → **Publish app** (in "Testing", only listed test users can sign in).
 - Authentication → URL Configuration: Site URL = the live app; Redirect URLs = the live app and `http://localhost:8020`.
 
-### Invite someone
+### Invite someone (only needed if sign-ups are off again)
 1. Supabase → Authentication → Users → Add user → **Create new user**: their Gmail, any long password, Auto Confirm.
    ("Send invitation" also works, but Supabase's free email allows only a few emails an hour.)
 2. Google Cloud → Google Auth Platform → Audience → **Test users**: add the same Gmail (while the app is in "Testing").
