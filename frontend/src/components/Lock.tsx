@@ -113,9 +113,9 @@ function CodeDoor({ children }: { children: ReactNode }) {
 function Door({ text, onSubmit, children }: { text: string; onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
-      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="flex w-full max-w-[400px] flex-col gap-5 rounded-[24px] bg-paper p-10 shadow-[0_0_0_1px_var(--color-rule)]">
-        <div aria-hidden="true" className="blob !h-[72px] !w-[72px] !animate-none" />
-        <div className="flex flex-col gap-1.5">
+      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="flex w-full max-w-[400px] flex-col gap-5 rounded-[24px] bg-paper p-10 text-center shadow-[0_0_0_1px_var(--color-rule)]">
+        <div aria-hidden="true" className="blob mx-auto !h-[72px] !w-[72px] !animate-none" />
+        <div className="flex flex-col items-center gap-1.5">
           <h1 className="text-[2rem] leading-tight">earshot</h1>
           <p className="text-sm text-ink-2">{text}</p>
         </div>
