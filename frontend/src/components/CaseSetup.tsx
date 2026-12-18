@@ -89,7 +89,7 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
         {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
           <label
             key={x.id}
-            className={`flex min-h-13 cursor-pointer items-center gap-3.5 rounded-[14px] bg-paper-2 px-4.5 ${x.id === caseId ? "shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "hover:shadow-[inset_0_0_0_1px_var(--color-rule-2)]"}`}
+            className={`field-lg flex cursor-pointer items-center gap-3.5 ${x.id === caseId ? "border-accent shadow-[inset_0_0_0_0.5px_var(--color-accent)]" : "hover:border-muted"}`}
           >
             <input type="radio" name="call-case" className="h-4.5 w-4.5 accent-accent" checked={x.id === caseId} onChange={() => chooseCase(x.id)} />
             <span className="flex-1">{x.title}</span>
@@ -102,7 +102,7 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
           <label htmlFor="call-awb" className="text-sm font-medium text-ink-2">
             Customer
           </label>
-          <select id="call-awb" className="field min-h-12.5 bg-paper-2" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
+          <select id="call-awb" className="field-lg" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
             {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
               <option key={r.ref} value={r.ref}>
                 {r.name} · {r.ref}
@@ -114,7 +114,7 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
           <label htmlFor="call-model" className="text-sm font-medium text-ink-2">
             Brain
           </label>
-          <select id="call-model" className="field min-h-12.5 bg-paper-2" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
+          <select id="call-model" className="field-lg" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
             {(models.length ? models : [{ id: "keyword", label: "Keyword rules (free, no AI)" }]).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
@@ -191,7 +191,7 @@ function Instructions({ setup, disabled, plain }: { setup: Setup; disabled: bool
         </label>
         <textarea
           id="case-instructions"
-          className={`field w-full resize-y p-3 text-[15px] leading-normal ${plain ? "min-h-24 bg-paper-2" : "min-h-28"}`}
+          className={plain ? "field-lg min-h-26 resize-y text-[15px]" : "field min-h-28 w-full resize-y p-3 text-[15px] leading-normal"}
           maxLength={MAX}
           value={instructions}
           disabled={disabled}
