@@ -539,3 +539,22 @@ page: model = "qwen/…" ─► start message ─► brain_for(): on the list? �
 2. *Per-request objects*: one brain per call, so two calls can use two models at the same time.
 3. *Label what you have not measured*: a model is marked "not tested on our calls yet" until the eval runs on it.
 - Check yourself: what stops someone from sending `"model": "openai/gpt-6.2-sol-pro"` from the browser console?
+
+## Milestone: the "B relaxed" design (2026-12-18)
+
+**What changed, and where**
+- `frontend/src/index.css`: new colour tokens (sand `#f5f0e8`, sage `#4f7a63` for actions, peach `#e3936b` for the voice), light `color-scheme`, no forced lowercase; the ring orb became `.blob`, a soft peach shape whose animation shows who has the turn.
+- `frontend/src/views/Call.tsx`: two screens. **Setup** (intro + voice status | `SetupForm`), then **call** (progress pill, blob + status, the conversation with the newest line largest, outcome card, floating control bar).
+- `frontend/src/components/CaseSetup.tsx`: `SetupForm` (case as radio rows, customer, brain, instructions always open). The text call keeps the compact `SetupBar`.
+- Mockups: the "Earshot live call: two UI mockups" canvas (claude.ai artifact).
+
+```
+setup ──Start call──► call ──End call──► outcome ──Call again──► call
+  ▲                                         └──New call──► setup
+```
+
+**Learn this**
+1. *Design tokens*: the colours live in one place (`@theme` in index.css). Changing them re-themes every tab at once.
+2. *Screen state*: `screen = "setup" | "call"` is plain React state; the call itself still lives in `useLiveCall`.
+3. *Check in a real browser*: the screenshots found a bug no test would: `text-white` does nothing because the theme turns Tailwind's own colours off.
+- Check yourself: why does the "End call" button use `text-accent-ink` and not `text-white`?

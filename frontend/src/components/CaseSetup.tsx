@@ -70,6 +70,65 @@ export function useCaseSetup() {
 
 type Setup = ReturnType<typeof useCaseSetup>;
 
+// The live call's setup page ("B relaxed"): the case as a list of options, then customer and brain, then
+// the optional instructions, always open. The text call keeps the compact SetupBar below.
+const SHORT: Record<string, string> = {
+  failed_delivery: "rebook · address · refusal",
+  cod_confirm: "cash or payment link",
+  address_fix: "address + landmark",
+  clinic_reminder: "confirm · move · cancel",
+};
+
+export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+  const { cases, caseId, chooseCase, picked, ref, setRef, models, model, setModel } = setup;
+  const m = models.find((x) => x.id === model);
+  return (
+    <div className="flex flex-col gap-7">
+      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+        <legend className="mb-3 text-sm font-medium text-ink-2">What is the call about?</legend>
+        {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
+          <label
+            key={x.id}
+            className={`flex min-h-13 cursor-pointer items-center gap-3.5 rounded-[14px] bg-paper-2 px-4.5 ${x.id === caseId ? "shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "hover:shadow-[inset_0_0_0_1px_var(--color-rule-2)]"}`}
+          >
+            <input type="radio" name="call-case" className="h-4.5 w-4.5 accent-accent" checked={x.id === caseId} onChange={() => chooseCase(x.id)} />
+            <span className="flex-1">{x.title}</span>
+            <span className="text-[13px] text-muted">{SHORT[x.id] ?? ""}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-2">
+          <label htmlFor="call-awb" className="text-sm font-medium text-ink-2">
+            Customer
+          </label>
+          <select id="call-awb" className="field min-h-12.5 bg-paper-2" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
+            {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
+              <option key={r.ref} value={r.ref}>
+                {r.name} · {r.ref}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <label htmlFor="call-model" className="text-sm font-medium text-ink-2">
+            Brain
+          </label>
+          <select id="call-model" className="field min-h-12.5 bg-paper-2" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
+            {(models.length ? models : [{ id: "keyword", label: "Keyword rules (free, no AI)" }]).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+          {m && <span className="text-xs text-muted">{m.id === "keyword" ? "free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? " · tested" : " · not tested on our calls yet"}`}</span>}
+        </div>
+      </div>
+      <Instructions setup={setup} disabled={disabled} plain />
+    </div>
+  );
+}
+
 // One labelled row: case · customer · model. Then the optional instructions underneath.
 export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean }) {
   const { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel } = setup;
@@ -122,21 +181,17 @@ function SetupField({ label, htmlFor, note, children }: { label: string; htmlFor
   );
 }
 
-function Instructions({ setup, disabled }: { setup: Setup; disabled: boolean }) {
+function Instructions({ setup, disabled, plain }: { setup: Setup; disabled: boolean; plain?: boolean }) {
   const { picked, caseId, instructions, setInstructions, off, toggleTool, keywordBrain } = setup;
   const on = instructions.trim().length > 0;
-  return (
-    <details className="rounded-[12px] border border-rule bg-paper p-4" open={on || undefined}>
-      <summary className="cursor-pointer text-sm font-medium text-ink">
-        Your instructions <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>
-      </summary>
-      <div className="mt-3 flex flex-col gap-3">
-        <label className="sr-only" htmlFor="case-instructions">
-          your instructions for this call
+  const body = (
+      <div className={`flex flex-col gap-3 ${plain ? "" : "mt-3"}`}>
+        <label className={plain ? "text-sm font-medium text-ink-2" : "sr-only"} htmlFor="case-instructions">
+          Your instructions {plain && <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>}
         </label>
         <textarea
           id="case-instructions"
-          className="field min-h-28 w-full resize-y p-3 text-[15px] leading-normal"
+          className={`field w-full resize-y p-3 text-[15px] leading-normal ${plain ? "min-h-24 bg-paper-2" : "min-h-28"}`}
           maxLength={MAX}
           value={instructions}
           disabled={disabled}
@@ -161,9 +216,17 @@ function Instructions({ setup, disabled }: { setup: Setup; disabled: boolean }) 
           </fieldset>
         )}
         {on && keywordBrain && (
-          <p className="text-sm text-accent">The keyword rules cannot read instructions: they follow the case's own script. Pick an AI model above.</p>
+          <p className="text-sm text-accent-2-ink">The keyword rules cannot read instructions: they follow the case's own script. Pick an AI model above.</p>
         )}
       </div>
+  );
+  if (plain) return body;
+  return (
+    <details className="rounded-[12px] border border-rule bg-paper p-4" open={on || undefined}>
+      <summary className="cursor-pointer text-sm font-medium text-ink">
+        Your instructions <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>
+      </summary>
+      {body}
     </details>
   );
 }

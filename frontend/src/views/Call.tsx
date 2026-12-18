@@ -1,46 +1,57 @@
-// The live call, laid out like the mockup: the orb + captions on the left, the shipment and what the agent did
-// on the right. All call logic lives in lib/useLiveCall.ts; this file only draws it.
+// The live call, "B relaxed" (mockup 2026-12-18): two screens.
+//
+//   setup screen ── Start call ──► call screen ── End call ──► outcome, then "Call again" or "New call" ─► setup
+//   (intro + voice status | case, customer, brain, instructions)   (progress · voice blob · big captions · control bar)
+//
+// All call logic lives in lib/useLiveCall.ts; this file only draws it.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { SetupBar, useCaseSetup } from "../components/CaseSetup";
+import { SetupForm, useCaseSetup } from "../components/CaseSetup";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
-const MODES: Record<State | "you", [string, string, string]> = {
-  idle: ["Agent", "Ready to call", "Pick a case and a record, then start. Use headphones: the microphone stays on for the whole call."],
-  connecting: ["Calling", "Ringing…", "Opening the line and the microphone"],
-  listening: ["Your turn", "Listening…", "Talk like on a phone call. The agent answers when you pause."],
-  you: ["Your turn", "Hearing you…", "Keep going: the agent waits until you finish."],
-  hearing: ["Agent", "Got it", "Turning your words into text"],
-  thinking: ["Agent", "Thinking…", "Checking the order and the booking tools"],
-  speaking: ["Agent", "Speaking", "Interrupt any time: the agent stops and listens."],
-  ended: ["Call", "Call ended", "The result is saved: see Past calls."],
+// What the pill under the voice blob says, and which animation the blob plays (index.css, .blob).
+const MODES: Record<State | "you", [string, string]> = {
+  idle: ["Ready", "is-idle"],
+  connecting: ["Ringing…", "is-thinking"],
+  listening: ["Listening to {name}", "is-listening"],
+  you: ["Hearing you…", "is-listening"],
+  hearing: ["Got it", "is-thinking"],
+  thinking: ["Thinking…", "is-thinking"],
+  speaking: ["Speaking", "is-speaking"],
+  ended: ["Call ended", "is-idle"],
 };
-const ORB: Record<string, string> = { you: "is-listening", listening: "is-listening", thinking: "is-thinking", hearing: "is-thinking", speaking: "is-speaking", connecting: "is-connecting" };
 const REASON: Record<string, string> = {
   customer_unavailable: "nobody home",
   address_unclear: "address unclear",
   cod_refused: "COD not paid",
   phone_unreachable: "phone unreachable",
 };
-const TONE: Record<string, string> = { success: "border-success/55 bg-success/10", error: "border-error/55 bg-error/10", accent: "border-accent/55 bg-accent/10" };
+const TONE: Record<string, string> = {
+  success: "shadow-[inset_0_0_0_1.5px_var(--color-success)]",
+  error: "shadow-[inset_0_0_0_1.5px_var(--color-error)]",
+  accent: "shadow-[inset_0_0_0_1.5px_var(--color-accent-2)]",
+};
 const LANG: Record<string, string> = { hinglish: "Hinglish", hi: "Hindi", en: "English" };
 const STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"];
 const hr = (h: number) => `${h % 12 || 12}${h < 12 ? " am" : " pm"}`;
+const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const detail = (r: Shipment) =>
   r.doctor
-    ? `${r.doctor} · ${r.day}, ${hr(r.hour ?? 0)} · Prefers ${LANG[r.language] ?? r.language}`
-    : `${r.failure_reason ? `Reason: ${REASON[r.failure_reason] ?? r.failure_reason}` : "Out for delivery"} · Prefers ${LANG[r.language] ?? r.language}${r.cod_amount ? ` · COD ₹${r.cod_amount.toLocaleString("en-IN")}` : ""}`;
+    ? `${r.doctor} · ${r.day}, ${hr(r.hour ?? 0)} · prefers ${LANG[r.language] ?? r.language}`
+    : `${r.failure_reason ? `Reason: ${REASON[r.failure_reason] ?? r.failure_reason}` : "Out for delivery"} · prefers ${LANG[r.language] ?? r.language}${r.cod_amount ? ` · COD ₹${r.cod_amount.toLocaleString("en-IN")}` : ""}`;
 
 export default function Call() {
   const c = useLiveCall();
   const setup = useCaseSetup();
-  const { picked, ref: awb } = setup;
+  const [screen, setScreen] = useState<"setup" | "call">("setup");
   const [voiceUp, setVoiceUp] = useState<boolean | null>(null);
   const [timingsOn, setTimingsOn] = useState(false);
   const [gpu, setGpu] = useState<{ switch: boolean; auto_stop_minutes: number } | null>(null);
   const [gpuStopping, setGpuStopping] = useState(false);
   const [waking, setWaking] = useState<number | null>(null); // seconds since waking started
   const [sleeps, setSleeps] = useState(false); // the GPU is on Modal and sleeps when idle
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
   const onPage = useRef(true); // false once you leave this tab: stop asking
 
   // On Modal the GPU sleeps between calls. Each wake request waits up to 50 s on the server; ask again until it is up.
@@ -64,7 +75,7 @@ export default function Call() {
   useEffect(() => {
     onPage.current = true;
     // Hide the cold start: if the GPU sleeps (Modal), start waking it the moment this tab opens, so it warms up
-    // while you pick a case and read the record. Costs GPU minutes even if you leave without calling.
+    // while you fill in the setup. Costs GPU minutes even if you leave without calling.
     api<{ ok: boolean; sleeps?: boolean }>("/api/rescue/speech").then(
       (r) => {
         setSleeps(!!r.sleeps);
@@ -79,6 +90,20 @@ export default function Call() {
     };
   }, []);
 
+  const live = c.state !== "idle" && c.state !== "ended";
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+
+  const start = () => {
+    c.call(setup.start());
+    setStartedAt(Date.now());
+    setNow(Date.now());
+    setScreen("call");
+  };
+
   const turnOffGpu = async () => {
     if (!confirm("Turn the GPU off now? Calls stop working until someone presses Start GPU on the launcher.")) return;
     c.hangUp();
@@ -90,206 +115,215 @@ export default function Call() {
     }
   };
 
-  const live = c.state !== "idle" && c.state !== "ended";
+  const voice = (
+    <span className="inline-flex items-center gap-2">
+      <span className={`h-2 w-2 rounded-full ${voiceUp ? "bg-live" : waking !== null ? "dot-active bg-accent-2" : "bg-error"}`} />
+      {voiceUp === null ? (
+        "Checking the voice…"
+      ) : voiceUp ? (
+        "Voice ready"
+      ) : waking !== null ? (
+        <span role="status">Waking the voice… {waking} s (about a minute after a quiet spell)</span>
+      ) : !sleeps ? (
+        "Voice offline: start the speech service"
+      ) : (
+        <>
+          {"Voice asleep · "}
+          <button type="button" onClick={wake} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
+            wake it
+          </button>
+        </>
+      )}
+    </span>
+  );
+
+  if (screen === "setup")
+    return (
+      <div className="flex flex-wrap overflow-hidden rounded-[24px] bg-paper shadow-[0_0_0_1px_var(--color-rule)]">
+        <section aria-label="About" className="flex min-w-0 flex-[1_1_440px] flex-col justify-between gap-10 bg-paper-3 p-8 md:p-14">
+          <div className="flex max-w-[470px] flex-col gap-5.5">
+            <div aria-hidden="true" className="blob !h-[104px] !w-[104px] !animate-none" />
+            <h1 className="text-[clamp(2.5rem,5vw,3.9rem)] leading-[1.02]">A voice agent that calls your customers.</h1>
+            <p className="text-[17px] leading-relaxed text-ink-2">
+              It speaks Hindi and Hinglish, checks who answered, and only promises what the system confirms. You play the customer: use headphones, the microphone stays on for the whole call.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-muted">
+            {voice}
+            <span>Hearing: Maya Transcribe</span>
+            <span>Voice: Maya 2 · Nivedita</span>
+          </div>
+        </section>
+        <section aria-label="Set up the call" className="flex min-w-0 flex-[1_1_440px] flex-col gap-7 p-8 md:p-14">
+          <SetupForm setup={setup} disabled={false} />
+          {c.error && <p className="text-sm text-error">{c.error}</p>}
+          <button
+            type="button"
+            onClick={start}
+            disabled={waking !== null}
+            className="flex min-h-14 items-center justify-center gap-2.5 rounded-[16px] bg-accent text-[17px] font-medium text-accent-ink transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <PhoneIcon />
+            {waking !== null ? "Waiting for the voice…" : "Start call"}
+          </button>
+        </section>
+      </div>
+    );
+
+  // ---- the call screen --------------------------------------------------------------------------------------
   const mode = c.youTalking && live ? "you" : c.state;
-  const [kicker, label, hint] = MODES[mode];
+  const first = (c.shipment?.customer_name ?? setup.picked?.records.find((r) => r.ref === setup.ref)?.name ?? "the customer").split(" ")[0];
+  const [pill, blob] = MODES[mode];
   const at = STAGES.indexOf(c.stage);
-  const info = c.caseInfo ?? picked;
+  const info = c.caseInfo ?? setup.picked;
   const steps = (info?.steps ?? []).map(({ label, tools }) => ({
     label,
-    tool: tools[0],
     done: tools.some((t) =>
       t === "verify" ? at > 0 || Object.keys(c.tools).length > 0 : t === "close" ? at === 6 || c.state === "ended" : !!c.tools[t],
     ),
   }));
-  const active = live && (c.state === "thinking" || c.state === "speaking") ? steps.findIndex((s) => !s.done) : -1;
+  const active = live ? steps.findIndex((s) => !s.done) : -1;
   const o = c.dms?.outcome;
-  const outcome = o
-    ? [o.title, o.text, TONE[o.tone]]
-    : c.state === "ended"
-      ? ["Ended early", "Nothing was settled. A follow-up call is needed.", "border-rule-2 bg-paper-2"]
-      : ["In progress", "The outcome appears here when the call has one.", "border-rule bg-paper-2"];
-  const shown = c.lines.slice(-6);
+  const shown = c.lines.slice(-3);
+  const lastTimed = [...c.lines].reverse().find((l) => l.who === "agent" && l.timings?.first_audio_ms !== undefined);
+  const t = lastTimed?.who === "agent" ? lastTimed.timings : undefined;
+  const firstSound = t?.endpoint_wait_ms ? `first sound ${((t.endpoint_wait_ms + (t.first_audio_ms ?? 0)) / 1000).toFixed(2)} s` : null;
+  const seconds = startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <section aria-label="Set up the call" className="rounded-[14px] border border-rule bg-paper-2 p-5.5">
-        <SetupBar setup={setup} disabled={live} />
-      </section>
-    <div className="flex flex-wrap items-start gap-6">
-      <section aria-label="Call" className="flex min-w-0 flex-[999_1_560px] flex-col gap-5 rounded-[14px] border border-rule bg-paper-2 p-7">
-        <div className="flex flex-wrap items-center gap-7">
-          <div className={`orb ${ORB[mode] ?? ""}`} aria-hidden="true">
-            <div className="ring" />
-            <div className="ring2" />
-            <div className="core" />
-          </div>
-          <div className="flex min-w-[220px] flex-[1_1_220px] flex-col gap-2.5">
-            <div className="text-[13px] uppercase tracking-[0.08em] text-muted">{kicker}</div>
-            <div role="status" className="font-display text-[44px] leading-[1.05]">
-              {label}
-            </div>
-            <div className="text-[15px] leading-normal text-ink-2">{hint}</div>
-          </div>
+    <div className="flex min-h-[calc(100vh-7.5rem)] flex-col gap-6 px-2 md:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-5 pt-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[17px] font-medium">{c.shipment?.customer_name ?? first}</span>
+          <span className="text-[13px] text-muted">
+            {info?.title ?? "Call"} · {c.shipment?.awb ?? c.shipment?.id ?? setup.ref} · {clock(seconds)}
+          </span>
+          {c.shipment && <span className="text-[13px] text-muted">{detail(c.shipment)}</span>}
+        </div>
+        <ol aria-label="Progress" className="flex flex-wrap items-center gap-2.5 rounded-full bg-paper-3 px-4.5 py-2 text-[13px]">
+          {steps.map((s, i) => (
+            <li key={s.label} className="flex items-center gap-2.5">
+              {i > 0 && <span aria-hidden="true" className={`h-0.5 w-6 rounded ${s.done || i === active ? "bg-accent/50" : "bg-rule-2"}`} />}
+              <span className={`flex items-center gap-2 ${s.done ? "text-accent" : i === active ? "text-accent-2-ink" : "text-muted"}`}>
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${s.done ? "bg-accent" : i === active ? "dot-active bg-accent-2 shadow-[0_0_0_3px_rgb(227_147_107/0.3)]" : "border-[1.5px] border-rule-2"}`}
+                />
+                {s.label}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-wrap items-center gap-x-20 gap-y-10 px-2 md:px-10">
+        <div className="mx-auto flex flex-none flex-col items-center gap-6">
+          <div aria-hidden="true" className={`blob ${blob}`} />
+          <span role="status" className="inline-flex items-center gap-2.5 rounded-full bg-accent-soft px-4.5 py-2 text-sm text-[#2f4a3b]">
+            <span className={`h-2 w-2 rounded-full ${live ? "bg-accent" : "bg-muted"}`} />
+            {pill.replace("{name}", first)}
+          </span>
         </div>
 
-        <div aria-live="polite" className="flex min-h-[300px] flex-col justify-end gap-3 rounded-[10px] border border-rule bg-paper p-4">
-          {shown.length === 0 && !c.partial && (
-            <p className="m-auto max-w-[380px] text-center text-[15px] leading-relaxed text-muted">
-              Press <strong className="text-ink">Start call</strong>: the agent calls about the missed delivery and you play the customer. Live captions appear here.
-            </p>
-          )}
+        <section aria-label="Conversation" aria-live="polite" className="flex min-w-0 flex-[1_1_420px] flex-col gap-6.5">
+          {shown.length === 0 && !c.partial && <p className="text-xl text-muted">{c.state === "connecting" ? "Connecting the call…" : "The agent speaks first. Captions appear here."}</p>}
           {shown.map((l, i) => (
-            <Bubble key={c.lines.length - shown.length + i} line={l} name={c.shipment?.customer_name.split(" ")[0] ?? "You"} timingsOn={timingsOn} />
+            <Said key={c.lines.length - shown.length + i} line={l} name={first} latest={!c.partial && i === shown.length - 1} timingsOn={timingsOn} />
           ))}
           {c.partial && (
-            <div className="max-w-[82%] self-end text-right">
-              <div className="mb-1 text-xs text-muted">{c.shipment?.customer_name.split(" ")[0] ?? "You"} · live</div>
-              <div className="hi inline-block rounded-[12px_12px_4px_12px] border border-dashed border-accent/40 px-3.5 py-2.5 text-left text-[17px] leading-[1.55] text-ink-2">{c.partial}</div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-accent-2-ink">{first} · speaking</span>
+              <p className="hi text-[clamp(1.9rem,3vw,2.6rem)] leading-[1.35] text-ink">{c.partial}…</p>
             </div>
           )}
-        </div>
+          {(o || c.state === "ended") && (
+            <div className={`flex flex-col gap-1 rounded-[16px] bg-paper-2 p-5 ${o ? TONE[o.tone] : ""}`}>
+              <span className="text-xs text-muted">Outcome</span>
+              <span className="font-display text-3xl">{o?.title ?? "Ended early"}</span>
+              <span className="text-sm text-ink-2">{o?.text ?? "Nothing was settled. A follow-up call is needed."}</span>
+            </div>
+          )}
+        </section>
+      </main>
 
-        <div className="flex flex-wrap items-center justify-between gap-3.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => (live ? c.hangUp() : c.call(setup.start()))}
-              className={`inline-flex min-h-12 items-center gap-2.5 rounded-full px-5.5 text-base font-semibold text-accent-ink ${live ? "bg-error" : "bg-accent"}`}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
-              </svg>
-              {live ? "Hang up" : c.state === "ended" ? "Call again" : "Start call"}
-            </button>
-            <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10a7 7 0 0 0 14 0M12 19v3" />
-              </svg>
-              Speak any time to interrupt
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={c.toggleOffice} aria-pressed={c.office} title="A soft office background, only on your side" className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
-              {c.office ? "Office sound on" : "Office sound"}
-            </button>
-            <button type="button" onClick={() => setTimingsOn(!timingsOn)} aria-pressed={timingsOn} className="min-h-11 rounded-lg border border-rule-2 px-3.5 text-sm text-ink-2">
-              {timingsOn ? "Timings on" : "Timings"}
-            </button>
-          </div>
-        </div>
-        {c.error && <p className="text-sm text-error">{c.error}</p>}
-        <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
-          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-rule px-3">
-            <span className={`inline-block h-2 w-2 rounded-full ${voiceUp ? "bg-live" : "bg-error"}`} />
-            {voiceUp === null ? "checking the voice…" : voiceUp ? "voice ready" : waking !== null ? (
-              <span role="status">waking the voice… {waking} s</span>
-            ) : !sleeps ? (
-              "voice offline"
-            ) : (
-              <>
-                {"voice asleep · "}
-                <button type="button" onClick={wake} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
-                  wake it
-                </button>
-              </>
-            )}
+      {c.error && <p className="text-center text-sm text-error">{c.error}</p>}
+      {gpuStopping && (
+        <p role="status" className="text-center text-sm text-ink-2">
+          The GPU is turning off (billing stops in a few seconds). You can close this tab.
+        </p>
+      )}
+
+      <footer className="flex justify-center pb-6">
+        <div className="flex flex-wrap items-center justify-center gap-2 rounded-[28px] bg-paper-2 p-2 shadow-[0_10px_34px_rgb(80_60_40/0.12)]">
+          <span className="px-3.5 text-[13px] text-muted">
+            {c.brain ? (setup.models.find((m) => m.id === c.brain)?.label ?? c.brain.split("/").pop()) : "…"}
+            {firstSound && ` · ${firstSound}`}
           </span>
-          {c.brain && <span className="inline-flex min-h-8 items-center rounded-full border border-rule px-3">model: {c.brain.split("/").pop()}</span>}
-          {waking !== null && <span>after a quiet spell the GPU takes a minute or two</span>}
+          <button type="button" onClick={c.toggleOffice} aria-pressed={c.office} title="A soft office background, only on your side" className={`min-h-12 rounded-full px-4 text-sm ${c.office ? "bg-paper-3 text-ink" : "text-ink-2 hover:bg-paper-3"}`}>
+            Office sound{c.office ? " on" : ""}
+          </button>
+          <button type="button" onClick={() => setTimingsOn(!timingsOn)} aria-pressed={timingsOn} className={`min-h-12 rounded-full px-4 text-sm ${timingsOn ? "bg-paper-3 text-ink" : "text-ink-2 hover:bg-paper-3"}`}>
+            Timings{timingsOn ? " on" : ""}
+          </button>
           {gpu?.switch && !gpuStopping && (
-            <span className="inline-flex min-h-8 items-center gap-1 rounded-full border border-rule px-3">
-              {`GPU stops after ${gpu.auto_stop_minutes} idle min · `}
-              <button type="button" onClick={turnOffGpu} className="underline decoration-rule-2 underline-offset-4 hover:text-ink">
-                stop now
+            <button type="button" onClick={turnOffGpu} className="min-h-12 rounded-full px-4 text-sm text-ink-2 hover:bg-paper-3">
+              Stop GPU
+            </button>
+          )}
+          {live ? (
+            <button type="button" onClick={c.hangUp} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-error px-6 text-[15px] font-medium text-accent-ink">
+              End call
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => setScreen("setup")} className="min-h-12 rounded-full px-5 text-[15px] text-ink-2 shadow-[inset_0_0_0_1px_var(--color-rule-2)] hover:bg-paper-3">
+                New call
               </button>
-            </span>
+              <button type="button" onClick={start} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-medium text-accent-ink">
+                <PhoneIcon />
+                Call again
+              </button>
+            </>
           )}
         </div>
-        {gpuStopping && (
-          <p role="status" className="rounded-lg border border-rule-2 bg-paper p-3 text-sm text-ink-2">
-            The GPU is turning off (billing stops in a few seconds). You can close this tab; start it again from the launcher.
-          </p>
-        )}
-      </section>
-
-      <aside aria-label="Record" className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
-        <div className="flex flex-col gap-3.5 rounded-[14px] border border-rule bg-paper-2 p-5.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[13px] text-muted">{c.shipment?.awb ?? c.shipment?.id ?? awb}</span>
-            <span className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{info?.title ?? "Failed delivery"}</span>
-          </div>
-          <div>
-            <div className="text-[22px] font-medium">{c.shipment?.customer_name ?? picked?.records.find((r) => r.ref === awb)?.name ?? "—"}</div>
-            <div className="mt-1 text-sm leading-normal text-ink-2">
-              {c.shipment ? detail(c.shipment) : (picked?.blurb ?? "Start the call to load the record.")}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1 rounded-[14px] border border-rule bg-paper-2 p-5.5">
-          <h2 className="mb-2.5 text-[13px] font-medium uppercase tracking-[0.08em] text-muted">What the agent did</h2>
-          <ol className="flex flex-col">
-            {steps.map((s, i) => (
-              <li key={s.label} className="flex min-h-11 items-center gap-3 border-b border-rule last:border-0">
-                {s.done ? (
-                  <span className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-full bg-success text-accent-ink">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M5 12.5l4.5 4.5L19 7.5" />
-                    </svg>
-                  </span>
-                ) : (
-                  <span className={`h-6 w-6 flex-none rounded-full ${i === active ? "dot-active border-2 border-accent" : "border-[1.5px] border-rule-2"}`} />
-                )}
-                <span className={`text-[15px] ${s.done ? "text-ink" : i === active ? "text-accent" : "text-muted"}`}>{s.label}</span>
-                <span className="ml-auto font-mono text-xs text-muted">{s.tool}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-
-        <div className={`rounded-[14px] border p-5.5 ${outcome[2]}`}>
-          <div className="text-[13px] uppercase tracking-[0.08em] text-muted">Outcome</div>
-          <div className="mt-1.5 font-display text-[34px]">{outcome[0]}</div>
-          <div className="mt-1 text-sm leading-normal text-ink-2">{outcome[1]}</div>
-        </div>
-      </aside>
-    </div>
+      </footer>
     </div>
   );
 }
 
-function Bubble({ line, name, timingsOn }: { line: Line; name: string; timingsOn: boolean }) {
-  if (line.who === "customer")
-    return (
-      <div className="max-w-[82%] self-end text-right">
-        <div className="mb-1 text-xs text-muted">{name}</div>
-        <div className="hi inline-block rounded-[12px_12px_4px_12px] border border-accent/35 bg-accent/15 px-3.5 py-2.5 text-left text-[17px] leading-[1.55]">{line.text}</div>
-      </div>
-    );
-  const t = line.timings;
+// One line of the conversation. Older lines are small and quiet; the newest one is large.
+function Said({ line, name, latest, timingsOn }: { line: Line; name: string; latest: boolean; timingsOn: boolean }) {
+  const who = line.who === "customer" ? name : "Agent";
+  const size = latest ? "text-[clamp(1.5rem,2.4vw,2rem)] text-ink" : "text-xl text-muted";
+  const t = line.who === "agent" ? line.timings : undefined;
   return (
-    <div className="max-w-[82%] self-start">
-      <div className="mb-1 text-xs text-muted">Agent</div>
-      <div className="hi inline-block rounded-[12px_12px_12px_4px] bg-paper-3 px-3.5 py-2.5 text-[17px] leading-[1.55]">
-        {line.heard === undefined ? (
-          line.text
-        ) : (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs text-muted">{who}</span>
+      <p className={`hi leading-[1.55] ${size}`}>
+        {line.who === "agent" && line.heard !== undefined ? (
           <>
             {line.heard}
-            <span className="mx-1 rounded bg-accent px-1 text-xs text-accent-ink">✂ you cut in</span>
+            <span className="mx-1.5 rounded-full bg-accent-soft px-2 py-0.5 align-middle text-xs text-[#2f4a3b]">you cut in</span>
             {line.text.startsWith(line.heard) && <span className="text-muted line-through">{line.text.slice(line.heard.length)}</span>}
           </>
+        ) : (
+          line.text
         )}
-      </div>
+      </p>
       {timingsOn && t?.first_audio_ms !== undefined && (
-        <div className="mt-1.5 font-mono text-xs text-accent">
+        <span className="font-mono text-xs text-accent">
           {t.endpoint_wait_ms
             ? `first sound ${((t.endpoint_wait_ms + t.first_audio_ms) / 1000).toFixed(2)} s after you stopped · hearing ${Math.round(t.stt_ms ?? 0)} ms · AI ${Math.round(t.first_sentence_ms ?? t.agent_ms)} ms`
             : `greeting · first sound ${Math.round(t.first_audio_ms)} ms`}
-        </div>
+        </span>
       )}
     </div>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+    </svg>
   );
 }

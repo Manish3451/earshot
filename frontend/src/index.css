@@ -1,4 +1,4 @@
-/* Hallmark · shape: app screen · genre: atmospheric · theme: Lumen (deal 1/3, seed five-ai-engineering-demo-apps-4f04·230504b0·2026-12-15·r0) · lumen: night
+/* Hallmark · shape: app screen · genre: atmospheric · theme: Lumen → B relaxed (2026-12-18) (deal 1/3, seed five-ai-engineering-demo-apps-4f04·230504b0·2026-12-15·r0) · lumen: night
  * nav: top bar, wordmark + lowercase tab pills · signature: the turn waterfall, where speaking starts is marked against the full reply · states: loading, empty, error, full
  * axes: dark/roman-serif/warm · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P2 H- E2 S2 R2 V2 · weakest: chart identity, series differ by dash as well as colour */
@@ -8,31 +8,34 @@
 @theme {
   --color-*: initial;
   --font-*: initial;
-  --color-paper: oklch(12.5% 0.027 290);
-  --color-paper-2: oklch(16% 0.03 290);
-  --color-paper-3: oklch(20% 0.032 290);
-  --color-ink: oklch(96% 0.01 300);
-  --color-ink-2: oklch(85% 0.017 298);
-  --color-muted: oklch(69% 0.026 295);
-  --color-rule: oklch(27% 0.034 290);
-  --color-rule-2: oklch(36% 0.04 292);
-  --color-accent: oklch(80% 0.15 62);
-  --color-accent-2: oklch(72% 0.15 12);
-  --color-accent-ink: oklch(14% 0.028 290);
-  --color-live: oklch(80% 0.13 155);
-  --color-focus: oklch(80% 0.15 62);
-  --color-error: oklch(72% 0.15 27);
-  --color-success: oklch(76% 0.13 150);
+  /* "B relaxed" (2026-12-18): warm sand, sage for actions, peach for the voice. Light and calm. */
+  --color-paper: #f5f0e8;
+  --color-paper-2: #fbf8f3;
+  --color-paper-3: #ede6da;
+  --color-ink: #2f2b27;
+  --color-ink-2: #4a443e;
+  --color-muted: #6f675e;
+  --color-rule: #e0d7c9;
+  --color-rule-2: #cfc4b3;
+  --color-accent: #4f7a63;
+  --color-accent-soft: #dce7de;
+  --color-accent-2: #e3936b;
+  --color-accent-2-ink: #a85a36;
+  --color-accent-ink: #ffffff;
+  --color-live: #4f7a63;
+  --color-focus: #4f7a63;
+  --color-error: #b85c4b;
+  --color-success: #4f7a63;
   --font-display: "Instrument Serif", ui-serif, Georgia, serif;
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
-  --radius-card: 10px;
+  --radius-card: 14px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root {
-  color-scheme: dark;
-  --rule-blueprint: oklch(96% 0.01 300 / 0.05);
+  color-scheme: light;
+  --rule-blueprint: rgb(47 43 39 / 0.05);
   --tracking-display: -0.015em;
   --dur-micro: 120ms;
   --dur-short: 220ms;
@@ -61,7 +64,6 @@
     font-weight: 400;
     letter-spacing: var(--tracking-display);
     line-height: 1;
-    text-transform: lowercase;
     overflow-wrap: break-word;
     min-width: 0;
     text-wrap: balance;
@@ -69,7 +71,6 @@
   h1 { font-size: 1.728rem; }
   h2 { font-size: 1.44rem; }
   h3 { font-size: 1.2rem; }
-  label, th, figcaption, .btn, nav { text-transform: lowercase; }
   button, input, select, textarea { font: inherit; }
   a { color: inherit; text-underline-offset: 0.16em; }
   a:hover { text-decoration-color: var(--color-accent); }
@@ -103,7 +104,7 @@
   .field:disabled { opacity: 0.55; cursor: not-allowed; }
   .tab { min-height: 36px; padding: 0 0.9rem; border-radius: 999px; font-size: 0.875rem; color: var(--color-muted); cursor: pointer; }
   .tab:hover { color: var(--color-ink); background: var(--color-paper-3); }
-  .tab[aria-selected="true"], .tab[aria-pressed="true"] { color: var(--color-ink); background: var(--color-paper-3); box-shadow: inset 0 0 0 1px var(--color-rule-2); }
+  .tab[aria-selected="true"], .tab[aria-pressed="true"] { color: #2f4a3b; background: var(--color-accent-soft); }
   .skeleton { background: var(--color-paper-3); border-radius: 6px; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.5; } }
   input[type="range"] { accent-color: var(--color-accent); }
@@ -115,23 +116,27 @@
 }
 
 
-/* The live call's orb (views/Call.tsx): its rings say who has the turn. */
-.orb { position: relative; width: 184px; height: 184px; }
-.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--color-rule-2); }
-.orb .ring2 { position: absolute; inset: 18px; border-radius: 50%; border: 1px solid var(--color-rule); }
-.orb .core { position: absolute; inset: 46px; border-radius: 50%; background: var(--color-paper-3); transition: background 0.3s, transform 0.3s; }
-.is-listening .ring { border-color: var(--color-live); animation: orb-pulse 1.8s ease-out infinite; }
-.is-listening .core { background: oklch(80% 0.13 155 / 0.22); }
-.is-thinking .ring { border: 2px dashed var(--color-accent); animation: orb-spin 2.4s linear infinite; }
-.is-thinking .core { background: oklch(80% 0.15 62 / 0.18); }
-.is-speaking .core { background: var(--color-accent); animation: orb-talk 0.42s ease-in-out infinite alternate; }
-.is-speaking .ring { border-color: oklch(80% 0.15 62 / 0.6); }
-.is-connecting .ring { animation: orb-pulse 1s ease-out infinite; }
-.dot-active { animation: orb-pulse 1s ease-out infinite; }
+/* The live call's voice blob (views/Call.tsx): a soft peach shape that says who has the turn. */
+.blob {
+  width: 280px; height: 280px; flex: none;
+  background: radial-gradient(circle at 38% 32%, #fff1e4 0%, #f7c6a3 40%, #eba27c 75%, #d98a64 100%);
+  box-shadow: 0 30px 80px rgb(217 138 100 / 0.22);
+  border-radius: 50%;
+  animation: blob-morph 4s ease-in-out infinite alternate;
+  transition: transform 0.4s var(--ease-out), filter 0.4s;
+}
+.blob.is-listening { animation: blob-morph 4s ease-in-out infinite alternate, blob-breathe 2.4s ease-in-out infinite alternate; }
+.blob.is-thinking { animation: blob-morph 1.6s ease-in-out infinite alternate; filter: saturate(0.75); }
+.blob.is-speaking { animation: blob-morph 1.2s ease-in-out infinite alternate, blob-talk 0.42s ease-in-out infinite alternate; }
+.blob.is-idle { filter: saturate(0.5); animation: none; }
+.dot-active { animation: blob-breathe 1s ease-in-out infinite alternate; }
 .hi { font-family: "Noto Sans Devanagari", var(--font-sans); }
-@keyframes orb-pulse { 0% { transform: scale(0.92); opacity: 1; } 100% { transform: scale(1.12); opacity: 0.15; } }
-@keyframes orb-spin { to { transform: rotate(360deg); } }
-@keyframes orb-talk { from { transform: scale(0.9); } to { transform: scale(1.08); } }
+@keyframes blob-morph {
+  0% { border-radius: 48% 52% 55% 45% / 50% 46% 54% 50%; }
+  100% { border-radius: 55% 45% 47% 53% / 45% 55% 45% 55%; }
+}
+@keyframes blob-breathe { from { transform: scale(0.97); } to { transform: scale(1.03); } }
+@keyframes blob-talk { from { transform: scale(0.95); } to { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) {
-  .orb .ring, .orb .core, .dot-active { animation: none; }
+  .blob, .dot-active { animation: none !important; }
 }

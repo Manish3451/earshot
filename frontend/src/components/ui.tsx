@@ -4,18 +4,19 @@ import { type ReactNode, useEffect, useReducer } from "react";
 export function Shell(props: { title: string; tagline: string; tabs: string[]; tab: string; onTab: (t: string) => void; children: ReactNode }) {
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-rule bg-paper">
+      <header className="sticky top-0 z-20 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 md:px-10">
           <div className="min-w-0">
-            <a href="#" aria-label={`${props.title} home`} className="font-display text-2xl lowercase no-underline">
-              {props.title}
+            <a href="#" aria-label={`${props.title} home`} className="flex items-baseline gap-2.5 no-underline">
+              <span className="font-display text-[28px] leading-none">earshot</span>
+              <span className="text-xs tracking-[0.12em] text-muted uppercase">{props.title.replace(/^earshot\s*/i, "")}</span>
             </a>
-            <p className="text-sm text-muted">{props.tagline}</p>
+            <p className="mt-1 text-[13px] text-muted">{props.tagline}</p>
           </div>
           <nav role="tablist" aria-label="sections" className="flex gap-1 overflow-x-auto">
             {props.tabs.map((t) => (
               <button key={t} type="button" role="tab" aria-selected={props.tab === t} onClick={() => props.onTab(t)} className="tab">
-                {t}
+                {t.charAt(0).toUpperCase() + t.slice(1)}
               </button>
             ))}
           </nav>
