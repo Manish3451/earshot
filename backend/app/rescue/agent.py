@@ -15,6 +15,14 @@ Every customer utterance becomes one TURN:
 
 The brain is swappable (a real LLM, or the free keyword baseline in brains.py). The loop,
 the tools and the rules stay the same, so the eval compares brains fairly.
+
+A freight call (case freight_followup) runs the same loop with a different record:
+
+    record   = the Continuity job (app/handoff/store.py), not a DMS row; no DMS reads at all
+    greeting = job["opening"], said by code, word for word (it carries the AI disclosure)
+    prompt   = FREIGHT_PROMPT (US English, only the job's facts, never above facts.allowed)
+    tools    = record_confirmation / schedule_callback / escalate (toolbox.py checks every quote)
+    reports  = each confirmation, and "ended" once, go back to Continuity (app/handoff/events.py)
 """
 
 from __future__ import annotations
@@ -29,6 +37,8 @@ from typing import Any, Protocol
 
 from app.core.llm import LLMResult
 from app.dms.tools import DMS
+from app.handoff.events import CallLink, transcript
+from app.handoff.store import JOBS
 from app.rescue.cases import TALK, Case, case_for
 from app.rescue.toolbox import WRITE_TOOLS, Toolbox, ToolEvent
 
@@ -182,6 +192,37 @@ call them FIRST and speak after the result; never say something is booked,
 updated or sent before it returned ok=true. After tool results, if you already said everything, reply with no words."""
 
 
+# The freight follow-up (cases.py, kind "freight"): a US English billing assistant, the job's facts only.
+FREIGHT_PURPOSE = {
+    "DETENTION_OVERCLAIMED": "settle the detention amount: the rate confirmation allows less than the carrier invoiced",
+    "DETENTION_NO_EVIDENCE": "get the in and out times at the receiver (and who signed) to support the detention claim",
+    "POD_MISSING": "get the proof of delivery (POD) for the load",
+}
+FREIGHT_PROMPT = """You are an automated billing assistant for {broker}, on a phone call with {name}{company} about load
+{load}. You are SPEAKING: 1 or 2 short sentences per reply, no lists, no markdown, no emoji. Natural, friendly American
+English, always in English. Start every reply with a short first sentence of 3 to 6 words.
+Why we call: {purpose}.
+What we need from them: {ask}
+Facts you may cite (nothing else; never invent numbers, dates or policies):
+{facts}
+Confirmation types allowed on this call: {allowed}.
+Value formats: DETENTION_ACCEPTED {{"amount": 300}}; DETENTION_DISPUTED {{"claimed_hours": 7,
+"will_send_proof": true, "reason": "..."}}; POD_WILL_SEND {{"by": "tomorrow", "to": "email, if they said"}};
+WRONG_CONTACT {{"correct_name": "...", "correct_phone": "..."}}.
+
+{steps}
+
+Rules:
+- Confirm numbers back before recording them ("So, $300 for the detention, right?").
+- Never agree to an amount above {cap}. Never promise a payment date or when they will be paid.
+- Never invent a confirmation: record only what they clearly said, quote = their exact words from one of their turns.
+- Escalate ({escalate_when}), then tell them a person from the team will follow up.
+- If a tool returns ok=false, read its error and adapt. Never say something is recorded before the tool said ok=true.
+- After tool results, if you already said everything, reply with no words."""
+FREIGHT_SORRY = "Sorry, could you say that again?"
+FREIGHT_BYE = "Thanks for your time. Have a good day!"
+FREIGHT_HAND_OVER = "I'll have someone from our team follow up with you shortly. Thanks for your patience."
+
 OnText = Callable[[str], Awaitable[None]]
 
 
@@ -230,12 +271,17 @@ class RescueCall:
     scratch: dict[str, Any] = field(default_factory=dict)  # per-call notes for a rule-based brain
     turns: int = 0
     voice: str = "female"  # female (Nivedita) | male (Abhay) | us_female (af_heart) | us_male (am_michael): SPEAKERS
+    channel: str = "text"  # "text" (/ws/rescue) or "live" (/ws/duplex): only reported to Continuity (freight)
 
     def __post_init__(self) -> None:
         if self.voice not in SPEAKERS:
             raise ValueError(f"voice: choose one of {sorted(SPEAKERS)}")
         if self.case is None:
             self.case = case_for(None, self.awb)
+        self.handoff: CallLink | None = None  # freight only: reports to Continuity
+        if self.case.kind == "freight":
+            self._load_job()
+            return
         if self.case.kind == "chat":  # free talk: no record to load, the "record" is just the person on the line
             if self.awb != TALK:
                 raise ValueError(f"{self.awb} is not a free talk record")
@@ -260,6 +306,48 @@ class RescueCall:
             record = {**record, "language": "en"}
         self.toolbox = Toolbox(self.dms, record, self.call_id, allowed=self.case.tools)
         self._turn_start = 0
+
+    def _load_job(self) -> None:
+        """Freight: the record is the Continuity job. US English always (a Hindi voice becomes its US twin)."""
+        assert self.case is not None
+        job = JOBS.get(self.awb)
+        if job is None:
+            raise ValueError(f"{self.awb} is not a follow-up job (open the link from Continuity again)")
+        if not self.english:
+            self.voice = "us_male" if self.voice in MALE_VOICES else "us_female"
+        contact = job.get("contact") or {}
+        record = {
+            "id": job["job_id"],
+            "customer_name": contact.get("name") or "there",
+            "company": contact.get("company", ""),
+            "language": "en",
+            "status": job.get("status", "waiting"),
+            "load_id": job.get("load_id"),
+            "exception_code": job.get("exception_code"),
+            "broker": job.get("broker"),
+            "ask": job.get("ask"),
+            "facts": job.get("facts") or {},
+        }
+        self.toolbox = Toolbox(self.dms, record, self.call_id, allowed=self.case.tools, job=job)
+        brain = f"llm:{self.brain.name}" if not self.brain.simulated else "keyword"
+        self.handoff = CallLink(
+            job,
+            mode=f"earshot:{self.channel}",
+            brain=brain,
+            voice=self.voice,
+            turns=lambda: transcript(self.messages, OPENING),
+        )
+        self.toolbox.on_confirmation = self.handoff.confirmation
+        self._turn_start = 0
+
+    @property
+    def job(self) -> dict[str, Any] | None:
+        return self.toolbox.job
+
+    def finish(self) -> None:
+        """The call is over (the agent closed it, or the socket closed): Continuity hears "ended" once."""
+        if self.handoff is not None:
+            self.handoff.finish()
 
     # ---- what the brain can look at -----------------------------------------------
 
@@ -290,6 +378,8 @@ class RescueCall:
         assert self.case is not None
         if self.english and self.case.kind == "chat":
             return voiced("Ava", self.voice)  # the US free talk persona (Michael for the male voice)
+        if self.job is not None:
+            return str(self.job.get("broker") or self.case.brand["en"])
         return voiced(self.case.brand["en" if self.shipment["language"] == "en" else "hi"], self.voice)
 
     @property
@@ -311,6 +401,8 @@ class RescueCall:
         if case.kind == "chat":
             prompt = CHAT_PROMPT_US if self.english else CHAT_PROMPT
             return prompt.format(today=self.today.isoformat(), weekday=self.today.strftime("%A"), steps=case.steps)
+        if case.kind == "freight":
+            return self._freight_prompt()
         if case.kind == "appointment":
             facts: dict[str, Any] = {
                 "appointment": s["id"],
@@ -353,6 +445,25 @@ class RescueCall:
         steps = case.steps.format(name=s["customer_name"])
         rules = RULES.format(name=s["customer_name"], escalate_when=case.escalate_when, writes=", ".join(writes))
         return head + steps + rules
+
+    def _freight_prompt(self) -> str:
+        assert self.case is not None and self.job is not None
+        job, s = self.job, self.shipment
+        facts = job.get("facts") or {}
+        cap = facts.get("allowed")
+        return FREIGHT_PROMPT.format(
+            broker=job.get("broker") or "the broker",
+            name=s["customer_name"],
+            company=f" of {s['company']}" if s.get("company") else "",
+            load=job.get("load_id"),
+            purpose=FREIGHT_PURPOSE.get(str(job.get("exception_code")), str(job.get("exception_code"))),
+            ask=job.get("ask", ""),
+            facts=json.dumps(facts, ensure_ascii=False, indent=1),
+            allowed=", ".join(job.get("allowed", [])),
+            cap=f"${cap:g}" if isinstance(cap, int | float) else "what the facts allow",
+            steps=self.case.steps.format(name=s["customer_name"]),
+            escalate_when=self.case.escalate_when,
+        )
 
     def _booked(self) -> str | None:
         slot = self.dms.conn.execute(
@@ -411,11 +522,18 @@ class RescueCall:
         lang = "en" if self.shipment["language"] == "en" else "hi"
         chat = self.case is not None and self.case.kind == "chat"
         if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
-            greeting = voiced(
-                (CHAT_GREETING_US if self.english else CHAT_GREETING[lang])
-                if chat
-                else GREETING[lang].format(brand=self.brand, first=first_name(self.shipment["customer_name"], lang)),
-                self.voice,
+            # freight: Continuity's opening, word for word (it carries the AI disclosure), so not voiced() either
+            greeting = (
+                str(self.job["opening"])
+                if self.job is not None
+                else voiced(
+                    (CHAT_GREETING_US if self.english else CHAT_GREETING[lang])
+                    if chat
+                    else GREETING[lang].format(
+                        brand=self.brand, first=first_name(self.shipment["customer_name"], lang)
+                    ),
+                    self.voice,
+                )
             )
             self.messages.append({"role": "assistant", "content": greeting})
             if on_say is not None:
@@ -424,6 +542,7 @@ class RescueCall:
             return TurnResult(greeting, self.stage, [], [], ms, 0.0, False, first_text_ms=0.0)
         if customer_text:
             self.toolbox.customer_spoke = True
+            self.toolbox.heard.append(customer_text)  # freight: quotes are checked against these
         think_ms: list[float] = []
         first_text_ms: float | None = None  # streaming: brain time until the first spoken words
         cost = 0.0
@@ -486,7 +605,12 @@ class RescueCall:
             extra = self._hand_over("the call ran too long without a result")
         model_say = " ".join(said)
         if not model_say and not extra:  # finished with tools and no words at all: never leave the line silent
-            extra = "Dhanyavaad, aapka din shubh ho." if self.done else "Maaf kijiye, kya aap phir se bata sakte hain?"
+            if self.job is not None:
+                extra = FREIGHT_BYE if self.done else FREIGHT_SORRY
+            elif self.done:
+                extra = "Dhanyavaad, aapka din shubh ho."
+            else:
+                extra = "Maaf kijiye, kya aap phir se bata sakte hain?"
             self.messages.append({"role": "assistant", "content": extra})
         if on_say is not None:
             if model_say and not streamed:  # a brain that does not stream (rules brain): say its words now, once
@@ -494,6 +618,8 @@ class RescueCall:
             if extra:
                 await on_say((" " if model_say else "") + extra)
         say = " ".join(p for p in (model_say, extra) if p)
+        if self.done:
+            self.finish()  # freight: "ended" goes to Continuity now (the socket closing later sends nothing more)
         return TurnResult(
             say=say,
             stage=self.stage,
@@ -543,6 +669,10 @@ class RescueCall:
             history = " | ".join(m["content"] for m in self.messages if m["role"] == "user" and m["content"] != OPENING)
             summary = f"{why}. Customer said: {history[-400:] or '(nothing yet)'}"
             self.toolbox.run("escalate", {"reason": "other", "summary": summary}, by_system=True)
-        say = "Main aapko hamari team se connect kar raha hoon, woh aapko jaldi call karenge."
+        say = (
+            FREIGHT_HAND_OVER
+            if self.job is not None
+            else "Main aapko hamari team se connect kar raha hoon, woh aapko jaldi call karenge."
+        )
         self.messages.append({"role": "assistant", "content": say})
         return say

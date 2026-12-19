@@ -28,6 +28,7 @@ from app.core.config import get_settings
 from app.core.llm import BudgetExceeded, LLMError
 from app.dms.store import connect, seed
 from app.dms.tools import DMS
+from app.handoff.store import JOBS
 from app.rescue.agent import RescueCall
 from app.rescue.cases import CASES, MAX_PROMPT, Case, case_for, with_instructions
 
@@ -68,6 +69,8 @@ def snapshot(dms: DMS, awb: str, case: Case | None = None) -> dict[str, Any]:
     if case.kind == "chat":  # free talk: no record, nothing to settle
         person = {"id": awb, "customer_name": "You", "language": "hinglish", "status": "TALKING", "slot": None}
         return {"type": "dms", "shipment": person, "status": "TALKING", "outcome": None, "notes": [], "escalations": []}
+    if case.kind == "freight":
+        return freight_snapshot(awb, case)
     if case.kind == "appointment":
         s = dms.get_appointment(awb)["appointment"]
         slot: dict[str, Any] | None = {"day": s["day"], "hour": s["hour"]}
@@ -91,6 +94,53 @@ def snapshot(dms: DMS, awb: str, case: Case | None = None) -> dict[str, Any]:
         "outcome": outcome,
         "notes": [dict(r) for r in conn.execute("SELECT driver_id, message, created_at FROM driver_notes")],
         "escalations": [dict(r) for r in conn.execute("SELECT reason, summary FROM escalations WHERE awb = ?", (awb,))],
+    }
+
+
+class _Blank(dict):
+    """str.format_map helper: a field the confirmation's value does not have reads as "" instead of failing."""
+
+    def __missing__(self, key: str) -> str:
+        return ""
+
+
+def freight_snapshot(job_id: str, case: Case) -> dict[str, Any]:
+    """A freight call's "records, live": the Continuity job, its confirmations, and the latest one as the outcome.
+    Same message shape as a delivery call, so the pages draw it without a special case (plus "confirmations")."""
+    job = JOBS.get(job_id) or {"job_id": job_id, "status": "missing", "confirmations": []}
+    confirmations = job.get("confirmations", [])
+    latest = confirmations[-1] if confirmations else None
+    status = latest["type"] if latest else str(job.get("status", "waiting")).upper()
+    outcome = None
+    if latest and latest["type"] in case.outcomes:
+        title, text, tone = case.outcomes[latest["type"]]
+        outcome = {"title": title, "text": text.format_map(_Blank(latest.get("value") or {})), "tone": tone}
+    contact = job.get("contact") or {}
+    record = {
+        "id": job_id,
+        "customer_name": contact.get("name", ""),
+        "company": contact.get("company", ""),
+        "language": "en",
+        "status": status,
+        "load_id": job.get("load_id"),
+        "exception_code": job.get("exception_code"),
+        "ask": job.get("ask"),
+        "slot": None,
+    }
+    escalations = [
+        {"reason": c["value"].get("reason", ""), "summary": c["value"].get("summary", c["quote"])}
+        for c in confirmations
+        if c["type"] == "ESCALATE"
+    ]
+    return {
+        "type": "dms",
+        "shipment": record,
+        "status": status,
+        "outcome": outcome,
+        "notes": [],
+        "escalations": escalations,
+        "confirmations": confirmations,
+        "job_status": job.get("status"),
     }
 
 
@@ -125,6 +175,15 @@ def cases() -> list[dict[str, Any]]:
     out = []
     for case in CASES.values():
         records = []
+        if case.kind == "freight":  # the records are the follow-up jobs Continuity created, newest first
+            records = [
+                {
+                    "ref": j["job_id"],
+                    "name": (j.get("contact") or {}).get("name", ""),
+                    "line": f"{j.get('load_id')} · {j.get('exception_code')} · {j.get('status')}",
+                }
+                for j in JOBS.recent()
+            ]
         for ref in case.refs:
             if case.kind == "chat":
                 records.append({"ref": ref, "name": "You", "line": "just talk"})
@@ -175,7 +234,9 @@ async def rescue(ws: WebSocket) -> None:
                     dms = fresh_dms()  # every call starts from the same clean data
                     case = with_instructions(case_for(start.case, start.awb), start.instructions, start.tools)
                     brain = brain_for(start.model, ws.app.state.rescue_brain, ws.app.state.llm)
-                    call = RescueCall(dms, start.awb, brain, case=case, voice=start.voice)
+                    if call is not None:
+                        call.finish()  # a new call on the same socket: the old one is over
+                    call = RescueCall(dms, start.awb, brain, case=case, voice=start.voice, channel="text")
                     await ws.send_json(
                         {
                             "type": "call",
@@ -208,6 +269,9 @@ async def rescue(ws: WebSocket) -> None:
             await ws.send_json(snapshot(dms, call.awb, call.case))
     except WebSocketDisconnect:
         return
+    finally:
+        if call is not None:
+            call.finish()  # freight: "ended" once, even if the agent already ended it (finish() runs only once)
 
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"

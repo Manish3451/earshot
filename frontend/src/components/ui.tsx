@@ -33,7 +33,8 @@ export function Shell(props: { title: string; tagline: string; tabs: string[]; t
 /** Keeps the selected tab in location.hash so a link or refresh lands on the same view. */
 export function useHashTab(tabs: string[]): [string, (t: string) => void] {
   const slug = (t: string) => t.toLowerCase().replace(/\s+/g, "-");
-  const read = () => tabs.find((t) => `#${slug(t)}` === window.location.hash) ?? tabs[0];
+  // "#live-call", or "#live%20call" (the link Continuity opens: backend/app/handoff/routes.py)
+  const read = () => tabs.find((t) => `#${slug(t)}` === window.location.hash || `#${t}` === decodeURIComponent(window.location.hash)) ?? tabs[0];
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     window.addEventListener("hashchange", rerender);

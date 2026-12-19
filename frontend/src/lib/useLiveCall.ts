@@ -20,9 +20,16 @@ export type Shipment = {
   doctor?: string;
   day?: string;
   hour?: number;
+  load_id?: string; // freight follow-up (a Continuity job)
+  company?: string;
 };
 export type Outcome = { title: string; text: string; tone: "success" | "error" | "accent" };
-export type Dms = { status: string; outcome: Outcome | null; shipment: { status: string; landmark?: string | null } };
+export type Dms = {
+  status: string;
+  outcome: Outcome | null;
+  shipment: { status: string; landmark?: string | null };
+  confirmations?: { type: string; value: Record<string, unknown>; quote: string }[]; // freight follow-up only
+};
 // What the server says about the case (backend/app/rescue/cases.py): drawn as the "what the agent did" panel.
 export type CaseInfo = {
   id: string;

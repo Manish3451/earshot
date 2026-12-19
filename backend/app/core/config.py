@@ -69,6 +69,12 @@ class Settings(BaseSettings):
     def speech_headers(self) -> dict[str, str]:
         return {"x-speech-token": self.speech_token.get_secret_value()} if self.speech_token else {}
 
+    # Continuity handoff (app/handoff/): Continuity creates a follow-up job here, Earshot runs the call and posts each
+    # confirmation back. Both apps share HANDOFF_SECRET (header X-Handoff-Secret). Empty = the handoff is switched off.
+    handoff_secret: SecretStr | None = None
+    continuity_url: str = ""  # e.g. http://localhost:8010; set = callbacks may only go to this origin
+    handoff_db: str = "data/handoff_jobs.json"  # jobs survive a restart (":memory:" = forget them)
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
     @property

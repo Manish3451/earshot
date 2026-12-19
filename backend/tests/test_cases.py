@@ -171,7 +171,14 @@ async def test_no_appointment_details_before_the_patient_is_verified():
 def test_the_case_list_has_the_cases_with_their_records():
     with TestClient(app) as c:
         cases = {x["id"]: x for x in c.get("/api/rescue/cases").json()}
-    assert list(cases) == ["failed_delivery", "cod_confirm", "address_fix", "clinic_reminder", "free_talk"]
+    assert list(cases) == [
+        "failed_delivery",
+        "cod_confirm",
+        "address_fix",
+        "clinic_reminder",
+        "free_talk",
+        "freight_followup",
+    ]
     assert [r["ref"] for r in cases["clinic_reminder"]["records"]] == ["APT2001", "APT2002"]
     assert cases["cod_confirm"]["records"][0]["line"] == "COD ₹1,299"
 

@@ -22,7 +22,8 @@ class Case:
     id: str
     title: str
     blurb: str  # one line for the case picker
-    kind: str  # "shipment" or "appointment": which table the record lives in; "chat": no record (free talk)
+    kind: str  # "shipment" or "appointment": which table the record lives in; "chat": no record (free talk);
+    #            "freight": the record is a Continuity follow-up job (app/handoff/store.py), not the mock DMS
     brand: dict[str, str]  # who is calling, as spoken: {"en": ..., "hi": ...}
     purpose: str  # completes "You are a phone agent for <brand>, <purpose>."
     steps: str  # how the call goes, stage by stage (the prompt's playbook)
@@ -86,6 +87,14 @@ CLINIC_STEPS = """\
 - Never give medical advice. A question about symptoms or medicine: escalate (medical) so the clinic calls back.
   If it sounds like an emergency, tell them to call 112 or go to the nearest emergency room, then escalate.
 - CLOSE: say a short thank-you, and call set_stage CLOSE."""
+
+FREIGHT_STEPS = """\
+- You ALREADY said the opening line (it names the broker, the load and that you are an automated assistant). Do not
+  repeat it. Listen to their answer, then go after the ask.
+- One question at a time. When they give a number, a date or a promise, repeat it back in a few words to confirm.
+- A clear answer: record_confirmation with the type, a value, and quote = their exact words from one of their turns.
+  Busy or "call me later": schedule_callback. Someone else answered: record_confirmation WRONG_CONTACT.
+- Once something is recorded, thank them, say goodbye, and call set_stage CLOSE."""
 
 DELIVERY_TOOLS = ("set_stage", "get_slots", "reschedule", "update_address", "mark_refused", "notify_driver", "escalate")
 DELIVERY_BRAND = {"en": "Earshot Delivery", "hi": "अर्थशॉट डिलीवरी"}
@@ -208,6 +217,33 @@ CASES: dict[str, Case] = {
             tools=("search_news",),  # read-only: nothing to verify, nothing to book
             refs=(TALK,),
             panel=(),
+        ),
+        Case(
+            id="freight_followup",
+            title="Freight follow-up",
+            blurb="A follow-up from Continuity: settle detention, chase a POD, or take a callback, with the carrier.",
+            kind="freight",
+            brand={"en": "the broker", "hi": "the broker"},  # the job names the real broker (agent.py, brand)
+            purpose="following up with a carrier's dispatcher about one load",
+            steps=FREIGHT_STEPS,
+            tools=("set_stage", "record_confirmation", "schedule_callback", "escalate"),
+            refs=(),  # the records are jobs Continuity created (app/handoff/store.py), listed live
+            panel=(
+                ("Opening said", ("verify",)),
+                ("Confirmation recorded", ("record_confirmation", "schedule_callback")),
+                ("Call closed", ("close",)),
+            ),
+            # status (the latest confirmation's type) → outcome; {…} come from the confirmation's value
+            outcomes={
+                "DETENTION_ACCEPTED": ("Detention accepted", "Agreed at ${amount}.", "success"),
+                "DETENTION_DISPUTED": ("Detention disputed", "They dispute the amount: {reason}", "accent"),
+                "POD_WILL_SEND": ("POD promised", "They will send the proof of delivery {by}.", "success"),
+                "POD_SENT": ("POD sent", "They say the proof of delivery is sent.", "success"),
+                "CALLBACK": ("Call back", "They asked for a callback {when}.", "accent"),
+                "WRONG_CONTACT": ("Wrong contact", "This is not the right person for the load.", "error"),
+                "ESCALATE": ("Handed to a person", "A person from the team will follow up: {reason}", "accent"),
+            },
+            escalate_when="anger, confusion, a dispute beyond the ask, anything you cannot answer from the facts",
         ),
     )
 }

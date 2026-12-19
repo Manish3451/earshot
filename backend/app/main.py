@@ -17,6 +17,7 @@ from app.core.gate import Activity, Gate
 from app.core.llm import LLMClient
 from app.core.web import configure, mount_frontend
 from app.duplex.endpoint import make_endpointer
+from app.handoff.routes import router as handoff_router
 from app.supabase_log import SupabaseCallLog
 from app.voice.models import OpenRouterModel, SimulatedModel
 
@@ -72,5 +73,6 @@ app.include_router(rescue_router)
 app.include_router(duplex_router)
 app.include_router(calls_router)
 app.include_router(gpu_router)
+app.include_router(handoff_router)  # Continuity follow-up calls (app/handoff/)
 app.state.activity = activity
 mount_frontend(app, settings.static_dir)
