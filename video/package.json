@@ -6,6 +6,7 @@
     "studio": "remotion studio src/index.ts",
     "render": "./scripts/finish.sh Earshot16x9 earshot-16x9",
     "render:vertical": "./scripts/finish.sh Earshot9x16 earshot-9x16",
+    "promo": "./scripts/finish.sh Promo16x9 promo-16x9 && ./scripts/finish.sh Promo9x16 promo-9x16",
     "still": "remotion still src/index.ts Earshot16x9 out/still.png"
   },
   "dependencies": {

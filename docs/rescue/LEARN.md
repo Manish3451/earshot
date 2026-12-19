@@ -655,6 +655,9 @@ POST /tts {"voice": "am_michael"} ─► MixedVoice ─┬─ Kokoro name? ─�
                                                 └─ otherwise   ─► Maya2Voice  ─► Nivedita / Abhay (Hindi + English)
 ```
 Measured on the Mac CPU (warm): first sound 0.77–0.85 s for one sentence. First use of an accent loads its pipeline (3–7 s).
+Live on Modal (L40S, 2026-12-19, measured from the Mac, network included): Kokoro first audio 331–380 ms and 7–11x real time
+(warm); Maya 2 first audio 317–341 ms, 3.4x. Kokoro adds ~6 s to a cold start (warm-up of both accents and all 6 voices).
+In the app: voices "Female/Male · US English" (Ava, Michael) switch the whole call to American English (agent.py ENGLISH_VOICES).
 
 **Learn this**
 1. *Adapters again*: a new model is one class with `stream()`; the server, the app and the tests of other voices did not change.

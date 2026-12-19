@@ -3,16 +3,19 @@
     chords (Am9 → Fmaj7 → C → G6, one bar each, 100 bpm)  ─►  pad + bass + arp  ─►  public/edit/music.wav
 
 The video decides how loud it plays (quiet under the calls, fuller between them): see Video.tsx.
-Run: cd speech && uv run python ../video/scripts/make_music.py
+Run: cd speech && uv run python ../video/scripts/make_music.py           (calm, for the demo film)
+     cd speech && uv run python ../video/scripts/make_music.py promo     (120 bpm + drums, for the 45 s promo)
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-OUT = Path(__file__).resolve().parents[1] / "public" / "edit" / "music.wav"
-SR, BPM, SECONDS = 48_000, 100, 64
+PROMO = len(sys.argv) > 1 and sys.argv[1] == "promo"
+OUT = Path(__file__).resolve().parents[1] / "public" / ("promo/music.wav" if PROMO else "edit/music.wav")
+SR, BPM, SECONDS = (48_000, 120, 50) if PROMO else (48_000, 100, 64)
 BAR = 4 * 60 / BPM  # 2.4 s
 CHORDS = [  # MIDI notes
     [57, 60, 64, 67, 71],  # Am9
@@ -73,10 +76,28 @@ def arp() -> np.ndarray:
     return lowpass(out, 3000)
 
 
+def drums() -> np.ndarray:
+    """Promo only: a soft kick on every beat and a closed hi-hat on the off-beats."""
+    out = np.zeros_like(t)
+    beat = 60 / BPM
+    rng = np.random.default_rng(7)
+    for k, start in enumerate(np.arange(2 * BAR, SECONDS - BAR, beat / 2)):  # drums enter after two bars
+        a = int(start * SR)
+        if k % 2 == 0:  # kick: a falling sine, 60 → 40 Hz
+            n = int(0.25 * SR)
+            tt = np.arange(n) / SR
+            out[a : a + n] += np.sin(2 * np.pi * (60 - 80 * tt) * tt) * np.exp(-tt / 0.07)
+        else:  # hat: short high noise
+            n = int(0.04 * SR)
+            out[a : a + n] += 0.12 * rng.standard_normal(n) * np.exp(-np.arange(n) / SR / 0.012)
+    return out
+
+
 if __name__ == "__main__":
     a = arp()
-    left = 0.55 * pad(-0.003) + 0.5 * bass() + 0.22 * a
-    right = 0.55 * pad(+0.003) + 0.5 * bass() + 0.22 * np.roll(a, int(0.012 * SR))  # tiny delay: width
+    d = 0.6 * drums() if PROMO else 0
+    left = 0.55 * pad(-0.003) + 0.5 * bass() + 0.22 * a + d
+    right = 0.55 * pad(+0.003) + 0.5 * bass() + 0.22 * np.roll(a, int(0.012 * SR)) + d  # tiny delay: width
     mix = np.stack([left, right], axis=1)
     mix *= envelope(len(t), 2.0, 3.0)[:, None]
     mix = np.tanh(mix / np.abs(mix).max() * 1.2) * 0.7  # gentle limit
