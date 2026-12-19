@@ -1,0 +1,11 @@
+// Cloudflare Worker "earshot": serves the landing + pricing page (the site/ folder) as static files.
+// No code runs here: Cloudflare copies site/ to its CDN on every push to main.
+// /privacy serves site/privacy.html (Cloudflare drops the .html for us).
+{
+  "name": "earshot",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    "html_handling": "auto-trailing-slash"
+  }
+}
