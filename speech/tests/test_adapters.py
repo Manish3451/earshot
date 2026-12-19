@@ -95,6 +95,66 @@ def test_a_request_can_pick_the_male_or_female_speaker_and_nothing_else(service)
     assert service.post("/tts", json={"text": "नमस्ते", "voice": "Abhay"}).status_code == 200
     assert service.post("/tts", json={"text": "नमस्ते", "voice": "Nivedita"}).status_code == 200
     assert service.post("/tts", json={"text": "नमस्ते", "voice": "Ahana"}).status_code == 400
+    assert service.post("/tts", json={"text": "Hello", "voice": "af_heart"}).status_code == 200  # Kokoro, US
+    assert service.post("/tts", json={"text": "Hello", "voice": "am_adam"}).status_code == 400  # Kokoro, not allowed
+
+
+class _FakePipe:
+    """Stands in for Kokoro's KPipeline: two float chunks per call, so no 330 MB download in tests."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, text, voice):
+        self.calls.append(voice)
+        yield "g", "p", np.array([0.5, -0.5], dtype=np.float32)
+        yield "g", "p", np.array([1.5], dtype=np.float32)  # out of range: must be clipped, not wrapped
+
+
+def test_kokoro_streams_16_bit_pcm_per_chunk_and_picks_the_accent_pipeline():
+    from speech.tts import KokoroVoice
+
+    v = KokoroVoice("af_heart")
+    pipes = {"a": _FakePipe(), "b": _FakePipe()}
+    v._pipe = lambda lang: pipes[lang]
+
+    async def speak(voice):
+        return [c async for c in v.stream("Hello there.", "en", voice)]
+
+    chunks = asyncio.run(speak(None))
+    assert [np.frombuffer(c, dtype=np.int16).tolist() for c in chunks] == [[16383, -16383], [32767]]
+    asyncio.run(speak("bm_george"))
+    assert pipes["a"].calls == ["af_heart"] and pipes["b"].calls == ["bm_george"]  # US voice → "a", UK → "b"
+    with pytest.raises(ValueError):
+        asyncio.run(speak("Nivedita"))
+
+
+def test_mixed_voice_sends_kokoro_names_to_kokoro_and_the_rest_to_maya():
+    from speech.tts import KokoroVoice, MixedVoice
+
+    heard = []
+
+    class Tagged(FakeVoice):
+        def __init__(self, tag):
+            self.tag, self.name = tag, tag
+
+        async def stream(self, text, language, voice=None):
+            heard.append((self.tag, voice))
+            yield b"\x00\x00"
+
+    kokoro = KokoroVoice()
+    kokoro.stream = Tagged("kokoro").stream
+    mixed = MixedVoice(Tagged("maya"), kokoro)
+    for name in ["am_michael", "Abhay", None]:
+        asyncio.run(collect_with(mixed, name))
+    assert heard == [("kokoro", "am_michael"), ("maya", "Abhay"), ("maya", None)]
+
+
+def collect_with(voice, name):
+    async def run():
+        return [c async for c in voice.stream("hi", "en", name)]
+
+    return run()
 
 
 def test_maya2_sends_the_requested_speaker_or_its_default(monkeypatch):

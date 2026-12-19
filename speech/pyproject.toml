@@ -8,6 +8,7 @@ dependencies = [
   "transformers==5.20.2", "torch==2.15.0", "accelerate==1.15.0", "soundfile==0.14.0", "librosa==1.0.0",
   "fastapi==0.168.1", "uvicorn[standard]==0.57.0", "numpy", "onnxruntime==1.32.0",
   "httpx==0.29.0",  # tts.py talks to Maya 2 with it: a run-time need, not only for tests
+  "kokoro==0.9.4",  # English voices (US/UK), Apache-2.0, 82M parameters: tts.py KokoroVoice
 ]
 
 [dependency-groups]

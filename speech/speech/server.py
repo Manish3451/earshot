@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from speech.ports import TTS_RATE
 from speech.stt import MAX_SECONDS, SAMPLE_RATE, make_ears
-from speech.tts import make_voice
+from speech.tts import KOKORO_VOICES, make_voice
 from speech.turn import make_turn
 
 log = logging.getLogger("speech")
@@ -118,9 +118,9 @@ async def turn(request: Request) -> dict:
     return {"complete": j.complete, "ms": j.ms}
 
 
-# The speakers a request may ask for (Maya 2 names). Anything else is refused, so a caller can't pick voices we never
+# The speakers a request may ask for (Maya 2 and Kokoro names). Anything else is refused, so a caller can't pick voices we never
 # listened to. None = the service's default voice (MAYA2_VOICE).
-SPEAKERS = {"Nivedita", "Abhay"}
+SPEAKERS = {"Nivedita", "Abhay"} | set(KOKORO_VOICES)  # Maya 2 (Hindi + English) and Kokoro (US/UK English)
 
 
 class SpeakIn(BaseModel):

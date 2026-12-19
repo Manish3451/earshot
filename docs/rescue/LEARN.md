@@ -642,3 +642,24 @@ live call ─► calls_today < 20? ─► call ─► queue ─► Supabase: cal
 3. *Public key vs secret key*: the publishable key and the URL may be in the browser; the secret key skips every rule, so it lives only on the server.
 4. *Row level security*: the database itself refuses other people's rows, even if the app had a bug.
 - Check yourself: someone copies your publishable key. What can they read from `calls`? (Try it: `curl .../rest/v1/calls -H "apikey: <publishable>"`.)
+
+## Milestone: English voices with Kokoro-82M (2026-12-19)
+
+**What changed, and where**
+- `speech/speech/tts.py`: `KokoroVoice` (Kokoro-82M in the same process, US + UK English) and `MixedVoice`, a router: a Kokoro voice name (`af_heart`, `am_michael`, ...) goes to Kokoro, anything else to Maya 2. `TTS_BACKEND=mixed` turns both on.
+- `speech/speech/server.py`: `/tts` accepts the 6 Kokoro voices we listened to (`KOKORO_VOICES`), still refuses any other name.
+- `speech/tests/test_adapters.py`: Kokoro tested with a fake pipeline (no 330 MB download), plus the router.
+
+```
+POST /tts {"voice": "am_michael"} ─► MixedVoice ─┬─ Kokoro name? ─► KokoroVoice ─► pipeline "a" (US) or "b" (UK)
+                                                └─ otherwise   ─► Maya2Voice  ─► Nivedita / Abhay (Hindi + English)
+```
+Measured on the Mac CPU (warm): first sound 0.77–0.85 s for one sentence. First use of an accent loads its pipeline (3–7 s).
+
+**Learn this**
+1. *Adapters again*: a new model is one class with `stream()`; the server, the app and the tests of other voices did not change.
+2. *A router is also an adapter*: `MixedVoice` has the same `stream()` shape, so the server can't tell it from a single model.
+3. *Blocking code in an async server*: Kokoro blocks while it computes, so it runs in a thread and hands chunks back through an `asyncio.Queue`; the server stays free for other calls.
+4. *Small models matter*: 82M parameters (Maya 2 is ~1.7B+) is why Kokoro runs on a laptop CPU, and why it can share the GPU with Maya cheaply.
+- Resources: the Kokoro-82M model card on Hugging Face (hexgrad), and StyleTTS 2 (Li et al., 2023), the architecture Kokoro builds on: read the abstract and Figure 1.
+- Check yourself: what happens if the app asks Maya 2 (`TTS_BACKEND=maya2`) for `af_heart`? Where would you add a check?
