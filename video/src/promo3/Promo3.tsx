@@ -1,7 +1,7 @@
 // The beat-synced promo (v3), light theme. Timeline and music come from one script (scripts/make_promo3.py):
 // 150 bpm = 12 frames a beat, so every cut and pop below is on the beat.
 //   hook · voice roll (6 voices, colour blocks) · WALL (the screen fills with live calls, voices overlap) ·
-//   same voice in two languages · stats slams · CTA
+//   break · four real features (interrupt, hand-off, details, team alert) · stats slams · CTA
 import { AbsoluteFill, Html5Audio, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { ease, pop } from "../components/motion";
 import { Orb } from "../components/Orb";
@@ -152,7 +152,7 @@ function Wall() {
     const k = CALL_SPOTS.indexOf(i);
     return k >= 0 ? ({ kind: "call", ...calls[k] } as Tile) : extras[e++ % extras.length];
   });
-  const zoomFrom = fr(s.beats - 4);
+  const zoomFrom = fr(s.beats - 3);
   const zoom = interpolate(f, [zoomFrom, fr(s.beats)], [1, 2.6], { ...clamp, easing: (x) => x * x * x });
   const blur = interpolate(f, [fr(s.beats) - 8, fr(s.beats)], [0, 10], clamp);
   return (
@@ -205,37 +205,65 @@ function Wall() {
   );
 }
 
-function SwitchTitle() {
+function BreakTitle() {
   const f = useCurrentFrame();
   const v = useV();
   return (
     <Punch bg={L.paper3}>
-      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", flexDirection: "column", textAlign: "center" }}>
-        <div style={{ fontFamily: FONT.display, fontSize: v ? 140 : 150, lineHeight: 1, color: L.ink, opacity: ease(f, 0, 6) }}>Same voice.</div>
-        <div style={{ fontFamily: FONT.displayItalic, fontSize: v ? 140 : 150, lineHeight: 1, color: L.peachInk, opacity: ease(f, fr(1.5), 6) }}>Two languages.</div>
+      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", flexDirection: "column", textAlign: "center", padding: "0 60px" }}>
+        <div style={{ fontFamily: FONT.display, fontSize: v ? 118 : 130, lineHeight: 1.02, color: L.ink, opacity: ease(f, 0, 5) }}>It doesn&apos;t just talk.</div>
+        <div style={{ fontFamily: FONT.displayItalic, fontSize: v ? 118 : 130, lineHeight: 1.02, color: L.peachInk, opacity: ease(f, fr(1.5), 5) }}>It gets things done.</div>
       </AbsoluteFill>
     </Punch>
   );
 }
 
-function SwitchVoice({ id, name }: { id: string; name: string }) {
+// A real feature of the live agent: what the caller said, what the agent said, and the action it took.
+const FEATURE_EN: Record<string, string> = {
+  ft_address: "Landmark noted: near the temple.",
+  ft_notify: "I'll tell the driver right now.",
+};
+const FEATURE_BLOCKS: [string, string, string][] = [
+  [L.paper, L.ink, L.paper2],
+  [L.ink, L.paper, "#3b3631"],
+  [L.sage, L.paper2, "#5d8a71"],
+  [L.peach, L.ink, "#eaa582"],
+];
+
+type Feature = { id: string; who: string; title: string; tool: string; caller: string | null };
+
+function FeatureCard({ ft, n }: { ft: Feature; n: number }) {
   const f = useCurrentFrame();
+  const { fps } = useVideoConfig();
   const v = useV();
-  const c = CLIPS[id];
+  const [bg, fg, panel] = FEATURE_BLOCKS[n % FEATURE_BLOCKS.length];
+  const c = CLIPS[ft.id];
+  const hindi = c.lang === "hi";
+  const voiceAt = ft.caller ? fr(1) : 2; // a caller line first: the agent answers a beat later
+  const chip = pop(f, fps, voiceAt + Math.round(c.duration * fps * 0.6));
+  const t = ease(f, 0, 6);
   return (
-    <Punch bg={L.ink}>
-      <Sequence from={2} layout="none">
-        <Html5Audio src={staticFile(`promo2/${id}.wav`)} />
+    <Punch bg={bg}>
+      <Sequence from={voiceAt} layout="none">
+        <Html5Audio src={staticFile(`promo2/${ft.id}.wav`)} />
       </Sequence>
-      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", gap: 30, color: L.paper, fontFamily: FONT.sans }}>
-        <div style={{ display: "flex", gap: 22, fontSize: v ? 36 : 32, letterSpacing: "0.14em" }}>
-          <span style={{ opacity: 0.5, textDecoration: "line-through" }}>HINDI</span>
-          <span style={{ opacity: 0.5 }}>→</span>
-          <span style={{ color: L.peach }}>ENGLISH</span>
+      <AbsoluteFill style={{ justifyContent: "center", alignItems: v ? "center" : "flex-start", padding: v ? "0 64px" : "0 170px", gap: v ? 30 : 26, color: fg, fontFamily: FONT.sans }}>
+        <div style={{ fontFamily: FONT.mono, fontSize: v ? 34 : 24, letterSpacing: "0.2em", opacity: 0.7 }}>FEATURE 0{n + 1}</div>
+        <div style={{ fontFamily: FONT.display, fontSize: v ? 168 : 150, lineHeight: 0.95, textAlign: v ? "center" : "left", opacity: t, transform: `translateY(${(1 - t) * 40}px)` }}>{ft.title}</div>
+        {ft.caller && (
+          <div style={{ fontSize: v ? 44 : 32, opacity: 0.65 * ease(f, 2, 5), fontStyle: "italic" }}>Caller: “{ft.caller}”</div>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: v ? "22px 28px" : "20px 28px", borderRadius: 24, background: panel, opacity: ease(f, voiceAt - 2, 5), flexDirection: v ? "column" : "row" }}>
+          <span style={{ fontWeight: 600, fontSize: v ? 32 : 24, letterSpacing: "0.1em", opacity: 0.8 }}>{ft.who.toUpperCase()}</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: v ? "center" : "flex-start" }}>
+            <span style={{ fontFamily: hindi ? FONT.hindi : FONT.sans, fontSize: v ? 60 : 44, fontWeight: 500, textAlign: v ? "center" : "left" }}>“{c.text}”</span>
+            {hindi && <span style={{ fontSize: v ? 34 : 24, opacity: 0.7 }}>{FEATURE_EN[ft.id]}</span>}
+          </div>
+          <Bars level={lvl(ft.id, f - voiceAt)} color={fg} n={12} h={v ? 60 : 56} />
         </div>
-        <div style={{ fontFamily: FONT.display, fontSize: v ? 280 : 280, lineHeight: 0.85, opacity: ease(f, 0, 6) }}>{name}</div>
-        <Bars level={lvl(id, f - 2)} color={L.peach} n={v ? 22 : 34} h={v ? 120 : 100} />
-        <div style={{ fontSize: v ? 48 : 46, maxWidth: v ? 920 : 1500, textAlign: "center" }}>“{c.text}”</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 22px", borderRadius: 14, background: fg, color: bg, fontFamily: FONT.mono, fontSize: v ? 42 : 28, transform: `scale(${Math.min(1, chip)})`, transformOrigin: v ? "center" : "left center" }}>
+          <span style={{ fontWeight: 700 }}>✓</span> {ft.tool}
+        </div>
       </AbsoluteFill>
     </Punch>
   );
@@ -277,8 +305,8 @@ function musicVolume(f: number) {
   const at = (b: number) => fr(b);
   return interpolate(
     f,
-    [0, 4, at(s.roll.start), at(s.roll.start) + 3, at(s.wall.start), at(s.switch.start), at(s.stats.start) - 3, at(s.stats.start), PROMO3_FRAMES - 30, PROMO3_FRAMES],
-    [0, 0.95, 0.95, 0.5, 0.42, 0.5, 0.5, 1, 1, 0],
+    [0, 4, at(s.roll.start), at(s.roll.start) + 3, at(s.wall.start), at(s.break.start), at(s.break.start) + 3, at(s.feats.start), at(s.feats.start) + 3, at(s.stats.start) - 3, at(s.stats.start), PROMO3_FRAMES - 30, PROMO3_FRAMES],
+    [0, 0.95, 0.95, 0.55, 0.45, 0.45, 0.9, 0.9, 0.55, 0.55, 1, 1, 0],
     clamp,
   );
 }
@@ -306,17 +334,14 @@ export function Promo3Video() {
       <At beat={s.wall.start} beats={s.wall.beats}>
         <Wall />
       </At>
-      {tl.switch.map((x) =>
-        x.kind === "title" ? (
-          <At key="title" beat={x.start} beats={x.beats}>
-            <SwitchTitle />
-          </At>
-        ) : (
-          <At key={x.id} beat={x.start} beats={x.beats}>
-            <SwitchVoice id={x.id as string} name={x.name as string} />
-          </At>
-        ),
-      )}
+      <At beat={s.break.start} beats={s.break.beats}>
+        <BreakTitle />
+      </At>
+      {(tl.features as (Feature & { start: number; beats: number })[]).map((ft, i) => (
+        <At key={ft.id} beat={ft.start} beats={ft.beats}>
+          <FeatureCard ft={ft} n={i} />
+        </At>
+      ))}
       {stats.map(([big, small, bg, fg], i) => (
         <At key={big} beat={s.stats.start + i * 2} beats={2}>
           <Stat big={big} small={small} bg={bg} fg={fg} />

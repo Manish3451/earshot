@@ -7,7 +7,8 @@ Sections (each a whole number of bars):
     hook   build: chord stabs + a riser                     "Every call. Every language. Answered."
     roll   drop A: four-on-the-floor, claps, hats, 808      six voices, one by one
     wall   drop A+: hat rolls, arp                          the screen fills with live calls, voices overlap
-    switch half-time, filtered                              same voice, two languages
+    break  one bar half-time, filtered + riser              "It doesn't just talk. It gets things done."
+    feats  drop C: snare fills, 808 glides                  four real features (interrupt, human hand-off, ...)
     stats  drop B: new groove, faster hats                  numbers slam in
     cta    final chord hit, tail                            Book a demo
 All sound is synthesised here (no samples). Run: cd speech && uv run python ../video/scripts/make_promo3.py
@@ -50,18 +51,29 @@ roll[-1]["beats"] += to_bar(b - t) - (b - t)  # last card holds until the bar li
 sections["roll"] = (t, to_bar(b - t))
 t += sections["roll"][1]
 wall = [{"id": cid, "start": t + 1 + i * WALL_EVERY} for i, cid in enumerate(WALL)]
-wall_len = to_bar(wall[-1]["start"] - t + beats_for(WALL[-1]) + 4)  # + one bar to zoom in
+wall_len = to_bar(wall[-1]["start"] - t + beats_for(WALL[-1]) + 2)  # + two beats to zoom in
 sections["wall"] = (t, wall_len)
 t += wall_len
-switch = [{"kind": "title", "start": t, "beats": 4}]
-b = t + 4
-for cid, name in [("meera_en", "Meera"), ("kabir_en", "Kabir")]:
-    n = beats_for(cid)
-    switch.append({"kind": "voice", "id": cid, "name": name, "start": b, "beats": n})
-    b += n
-switch[-1]["beats"] += to_bar(b - t) - (b - t)
-sections["switch"] = (t, to_bar(b - t))
-t += sections["switch"][1]
+sections["break"] = (t, 4)
+t += 4
+# id, persona, feature, the tool or behaviour it is in the live agent, what the caller said first (or None)
+FEATURES = [
+    ("ft_interrupt", "Emma", "Lets you interrupt", "barge-in", "Sorry, quick question —"),
+    ("ft_handoff", "Michael", "Hands off to a human", "escalate()", "Can I talk to a person?"),
+    ("ft_address", "Meera", "Takes down the details", "update_address()", None),
+    ("ft_notify", "Kabir", "Alerts your team", "notify_driver()", None),
+]
+features = [{"id": cid, "who": who, "title": title, "tool": tool, "caller": caller, "beats": beats_for(cid)}
+            for cid, who, title, tool, caller in FEATURES]  # fmt: skip
+used = sum(f["beats"] for f in features)
+for i in range(to_bar(used) - used):  # fill up to the bar line, one beat per card, not all on the last one
+    features[i % len(features)]["beats"] += 1
+b = t
+for f in features:
+    f["start"] = b
+    b += f["beats"]
+sections["feats"] = (t, b - t)
+t += sections["feats"][1]
 sections["stats"] = (t, 8)
 t += 8
 sections["cta"] = (t, 8)
@@ -70,7 +82,7 @@ TOTAL_BEATS = t
 
 timeline = {"bpm": BPM, "fpb": FPB, "total_beats": TOTAL_BEATS, "total_frames": TOTAL_BEATS * FPB,
             "sections": {k: {"start": s, "beats": n} for k, (s, n) in sections.items()},
-            "roll": roll, "wall": wall, "switch": switch}  # fmt: skip
+            "roll": roll, "wall": wall, "features": features}  # fmt: skip
 (VIDEO / "src" / "promo3.json").write_text(json.dumps(timeline, indent=1))
 
 # ---- 2. the music ----------------------------------------------------------------------------------------
@@ -97,22 +109,25 @@ def env(n: int, a: float, d: float) -> np.ndarray:
 
 
 def kick() -> np.ndarray:
-    n = int(0.32 * SR)
+    """A hard kick: pitch drop 180 → 42 Hz, a long low body, a sharp click, driven into saturation."""
+    n = int(0.42 * SR)
     tt = np.arange(n) / SR
-    freq = 45 + 110 * np.exp(-tt / 0.03)
-    body = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt / 0.12)
-    click = band(rng.standard_normal(n), 2000, 8000) * np.exp(-tt / 0.004) * 0.3
-    return np.tanh(1.6 * (body + click))
+    freq = 42 + 140 * np.exp(-tt / 0.025)
+    body = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt / 0.16)
+    click = band(rng.standard_normal(n), 2500, 9000) * np.exp(-tt / 0.003) * 0.55
+    return np.tanh(2.6 * (body + click)) * 1.1
 
 
 def clap() -> np.ndarray:
-    n = int(0.25 * SR)
+    """Clap layered on a snare: three noise bursts + a 190 Hz body + bright noise, so it cracks."""
+    n = int(0.28 * SR)
+    tt = np.arange(n) / SR
     out = np.zeros(n)
-    for k, delay in enumerate((0, 0.011, 0.022)):
+    for k, delay in enumerate((0, 0.010, 0.021)):
         a = int(delay * SR)
-        burst = rng.standard_normal(n - a) * np.exp(-np.arange(n - a) / SR / (0.012 if k < 2 else 0.09))
-        out[a:] += burst
-    return band(out, 900, 3500) * 0.9
+        out[a:] += rng.standard_normal(n - a) * np.exp(-np.arange(n - a) / SR / (0.011 if k < 2 else 0.10))
+    snare = np.sin(2 * np.pi * 190 * tt) * np.exp(-tt / 0.05) * 0.9 + band(rng.standard_normal(n), 4000) * np.exp(-tt / 0.07) * 0.5
+    return np.tanh(1.8 * (band(out, 800, 4000) + snare))
 
 
 def hat(open_: bool = False) -> np.ndarray:
@@ -184,9 +199,9 @@ for name, (start, beats) in sections.items():
             put(music, stab(chord, 0.25, 3000), b, 0.9)
             if b == start + beats - 4:
                 put(fx, riser(4 * BEAT), b, 0.9)
-        elif name in ("roll", "wall", "stats"):
+        elif name in ("roll", "wall", "stats", "feats"):
             put(drums, K, b)
-            pump[int(b * BEAT * SR) : int(b * BEAT * SR) + int(0.18 * SR)] *= np.linspace(0.35, 1, int(0.18 * SR))
+            pump[int(b * BEAT * SR) : int(b * BEAT * SR) + int(0.22 * SR)] *= np.linspace(0.2, 1, int(0.22 * SR))
             if beat_in_bar in (1, 3):
                 put(drums, CL, b, 0.8)
             for e in (0, 0.5):
@@ -194,12 +209,15 @@ for name, (start, beats) in sections.items():
             if name == "wall" and beat_in_bar == 3:  # hat roll into each bar
                 for k in range(4):
                     put(drums, H, b + 0.5 + k * 0.125, 0.45)
+            if name == "feats" and beat_in_bar == 3 and (b // 4) % 2 == 1:  # drop C: a snare fill every 2 bars
+                for k in range(4):
+                    put(drums, CL, b + k * 0.25, 0.35 + 0.12 * k)
             if name == "stats":  # drop B: triplet hats on top
                 for k in (1 / 3, 2 / 3):
                     put(drums, H, b + k, 0.35)
             put(music, stab(chord, 0.18, 5000 if name != "roll" else 4000), b + 0.5, 0.8)  # off-beat stab
             if beat_in_bar == 0:
-                prev = CHORDS[(bar - 1) % 4][0] if name == "stats" else None
+                prev = CHORDS[(bar - 1) % 4][0] if name in ("stats", "feats") else None
                 put(music, sub(chord[0], 4 * BEAT, prev), b, 0.9)
             if name == "wall":  # arp: chord tones in 16ths, an octave up
                 for k in range(4):
@@ -208,7 +226,7 @@ for name, (start, beats) in sections.items():
                     put(music, np.sin(2 * np.pi * hz(m) * np.arange(n) / SR) * env(n, 0.002, 0.05) * 0.18, b + k * 0.25)
             if name in ("wall",) and last_bar and beat_in_bar == 0:
                 put(fx, riser(4 * BEAT), b, 0.7)
-        elif name == "switch":
+        elif name == "break":
             if beat_in_bar == 0:
                 put(drums, K, b)
                 put(music, pad(chord, 4 * BEAT), b, 1.0)
@@ -223,10 +241,11 @@ for name, (start, beats) in sections.items():
                 put(fx, impact(), b, 0.9)
                 put(music, stab(chord, 2.4, 6000) * 2, b, 0.8)
                 put(music, sub(chord[0], 3.0), b, 0.9)
-    if name in ("roll", "stats", "cta"):
-        put(fx, impact(), start, 0.55 if name != "cta" else 0)
+    if name in ("roll", "feats", "stats"):
+        put(fx, impact(), start, 0.6)
 
-mix = drums * 0.9 + music * pump * 0.85 + fx * 0.8
+drums = drums + np.tanh(3.0 * drums / np.abs(drums).max()) * 0.35 * np.abs(drums).max()  # parallel drive: punch
+mix = drums * 1.15 + music * pump * 0.7 + fx * 0.8
 mix = np.tanh(mix / np.abs(mix).max() * 1.4) * 0.8  # glue + limit
 stereo = np.stack([mix, np.roll(mix, int(0.006 * SR)) * 0.97 + mix * 0.03], axis=1)
 out = VIDEO / "public" / "promo3"

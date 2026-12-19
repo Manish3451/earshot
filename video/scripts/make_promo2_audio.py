@@ -5,9 +5,11 @@
         ─► public/promo2/<id>.wav (silence trimmed, same peak)  +  src/promo2.json (lengths, loudness per frame)
 
 All lines are scripted (the video says so). Run: cd speech && uv run python ../video/scripts/make_promo2_audio.py
+Lines already made are kept (a new Maya 2 take would sound different); --all makes every line again.
 """
 
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -40,6 +42,11 @@ LINES = [
     ("uc_delivery", "Nivedita", "hi", "कल शाम पाँच से सात, बुक हो गया!"),
     ("uc_payment", "Abhay", "hi", "पेमेंट लिंक भेज दिया है।"),
     ("uc_table", "bm_george", "en", "Table for four at eight. Done."),
+    # features (the beat cut): each one a real tool or behaviour of the live agent
+    ("ft_interrupt", "bf_emma", "en", "Of course, go ahead."),
+    ("ft_handoff", "am_michael", "en", "Let me get a manager on the line for you."),
+    ("ft_address", "Nivedita", "hi", "लैंडमार्क नोट कर लिया, मंदिर के पास।"),
+    ("ft_notify", "Abhay", "hi", "ड्राइवर को अभी बता देता हूँ।"),
 ]
 
 
@@ -68,8 +75,11 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     pipes = {lang: KPipeline(lang_code=lang, repo_id="hexgrad/Kokoro-82M") for lang in ("a", "b")}
     http = httpx.Client(headers={"x-speech-token": token()}, timeout=900)
-    clips = {}
+    index = VIDEO / "src" / "promo2.json"
+    clips = {} if "--all" in sys.argv or not index.exists() else json.loads(index.read_text())
     for cid, voice, lang, text in LINES:
+        if cid in clips and clips[cid]["text"] == text and (OUT / f"{cid}.wav").exists():
+            continue
         if voice in ("Nivedita", "Abhay"):  # Maya 2 on the GPU: streams 16-bit PCM at 24 kHz
             r = http.post(f"{SPEECH_URL}/tts", json={"text": text, "language": lang, "voice": voice})
             r.raise_for_status()

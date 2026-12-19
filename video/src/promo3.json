@@ -1,8 +1,8 @@
 {
  "bpm": 150,
  "fpb": 12,
- "total_beats": 88,
- "total_frames": 1056,
+ "total_beats": 96,
+ "total_frames": 1152,
  "sections": {
   "hook": {
    "start": 0,
@@ -14,18 +14,22 @@
   },
   "wall": {
    "start": 32,
+   "beats": 20
+  },
+  "break": {
+   "start": 52,
+   "beats": 4
+  },
+  "feats": {
+   "start": 56,
    "beats": 24
   },
-  "switch": {
-   "start": 56,
-   "beats": 16
-  },
   "stats": {
-   "start": 72,
+   "start": 80,
    "beats": 8
   },
   "cta": {
-   "start": 80,
+   "start": 88,
    "beats": 8
   }
  },
@@ -99,25 +103,42 @@
    "start": 43.0
   }
  ],
- "switch": [
+ "features": [
   {
-   "kind": "title",
-   "start": 56,
-   "beats": 4
+   "id": "ft_interrupt",
+   "who": "Emma",
+   "title": "Lets you interrupt",
+   "tool": "barge-in",
+   "caller": "Sorry, quick question \u2014",
+   "beats": 5,
+   "start": 56
   },
   {
-   "kind": "voice",
-   "id": "meera_en",
-   "name": "Meera",
-   "start": 60,
-   "beats": 5
+   "id": "ft_handoff",
+   "who": "Michael",
+   "title": "Hands off to a human",
+   "tool": "escalate()",
+   "caller": "Can I talk to a person?",
+   "beats": 6,
+   "start": 61
   },
   {
-   "kind": "voice",
-   "id": "kabir_en",
-   "name": "Kabir",
-   "start": 65,
-   "beats": 7
+   "id": "ft_address",
+   "who": "Meera",
+   "title": "Takes down the details",
+   "tool": "update_address()",
+   "caller": null,
+   "beats": 7,
+   "start": 67
+  },
+  {
+   "id": "ft_notify",
+   "who": "Kabir",
+   "title": "Alerts your team",
+   "tool": "notify_driver()",
+   "caller": null,
+   "beats": 6,
+   "start": 74
   }
  ]
 }
