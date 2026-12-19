@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
 import { SetupBar, useCaseSetup } from "../components/CaseSetup";
+import { HandoffBanner } from "../components/HandoffBanner";
+import { type Confirmation, confirmationLabel } from "../lib/handoff";
 import { api, wsUrl } from "../lib/api";
 import { recordUtterance } from "../lib/recorder";
 import { canSpeak, makeRecognition, speak, stopSpeaking } from "../lib/speech";
@@ -32,6 +34,7 @@ type Dms = {
   };
   notes: { message: string }[];
   escalations: { reason: string; summary: string }[];
+  confirmations?: Confirmation[]; // freight follow-up (a Continuity job) only
 };
 type Run = { brain: string; simulated: boolean; outcome_ok: number; rescued: number; escalation_ok: number; tools_ok: number; failed: string[]; think_ms: { p50: number | null; p95: number | null } };
 type Saved = { file: string; customer: string; customer_model: string; script: string | null; scenarios: number; repeats: number; cost_usd: number; finished_at: string; runs: Run[] };
@@ -263,7 +266,8 @@ export default function Rescue() {
               {brain.simulated ? <Tag tone="warn">{brain.name}: fixed rules, no AI</Tag> : <Tag tone="neutral">agent model {brain.name}</Tag>}
             </p>
           )}
-          <div className="mt-4">
+          <div className="mt-4 flex flex-col gap-3">
+            <HandoffBanner job={setup.handoff.job} error={setup.handoff.error} confirmations={setup.caseId === "freight_followup" ? dms?.confirmations : undefined} />
             <SetupBar setup={setup} disabled={inCall} />
           </div>
           <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -437,6 +441,20 @@ export default function Rescue() {
                   <>
                     <dt className="text-muted">refused because</dt>
                     <dd>{dms.shipment.refusal_reason}</dd>
+                  </>
+                )}
+                {dms.confirmations && (
+                  <>
+                    <dt className="text-muted">confirmations</dt>
+                    <dd>
+                      {dms.confirmations.length
+                        ? dms.confirmations.map((c, i) => (
+                            <span key={i} className="block">
+                              <strong>{confirmationLabel(c)}</strong> <span className="text-muted">“{c.quote}”</span>
+                            </span>
+                          ))
+                        : "-"}
+                    </dd>
                   </>
                 )}
                 <dt className="text-muted">driver notes</dt>

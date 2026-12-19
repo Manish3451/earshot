@@ -18,3 +18,6 @@ voice_try/
 video/out/
 video/node_modules/
 video/public/material/raw/
+
+# Continuity follow-up jobs (contact details): local only
+backend/data/handoff_jobs.*

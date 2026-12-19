@@ -9,11 +9,23 @@ Everything that must be right every time is filled in by code:
 
 So the agent cannot touch another customer's parcel, cannot invent a driver id, and a retried
 booking can never double-book. Rule of thumb: the LLM decides WHAT to say; code guards WHAT CHANGES.
+
+The freight case (a Continuity follow-up job) has its own three tools, with the same idea:
+
+    record_confirmation(type, value, quote)
+        type allowed on this job? ── no ──► {"ok": false, "error": ...}
+        quote in something the CUSTOMER said on this call? (case and spaces ignored) ── no ──► refused
+        DETENTION_ACCEPTED: amount <= facts.allowed? ── no ──► refused
+        yes ──► added to job.confirmations, and sent to Continuity (app/handoff/events.py)
+    schedule_callback(when, quote) = record_confirmation(CALLBACK, {"when": when}, quote)
+    escalate(reason)               = record_confirmation(ESCALATE, {"reason": ...}, their last words), then hand over
 """
 
 from __future__ import annotations
 
+import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -181,6 +193,38 @@ TOOL_SPECS += [
     },
 ]
 
+TOOL_SPECS += [
+    {  # freight case only (cases.py): what the carrier confirmed, proven by their own words
+        "type": "function",
+        "function": {
+            "name": "record_confirmation",
+            "description": "Record what the person clearly confirmed. type = one of the allowed confirmation types. "
+            'value e.g. {"amount": 300} or {"by": "tomorrow"}. quote = their exact words from one of their turns.',
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string"},
+                    "value": {"type": "object"},
+                    "quote": {"type": "string", "description": "the person's exact words"},
+                },
+                "required": ["type", "quote"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "schedule_callback",
+            "description": "The person asked to be called back. when = as they said it; quote = their exact words.",
+            "parameters": {
+                "type": "object",
+                "properties": {"when": {"type": "string"}, "quote": {"type": "string"}},
+                "required": ["when", "quote"],
+            },
+        },
+    },
+]
+
 # Rule 1, the identity lock, travels WITH every tool that changes something: the model declares, at the moment it acts,
 # that the person on the line confirmed who they are. (It used to be a separate set_stage(EXPLAIN) call: on a voice
 # call that cost a whole round trip to the model, ~0.6 s of silence, on every turn where a customer confirmed.)
@@ -208,7 +252,7 @@ for _spec in TOOL_SPECS:
 STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE", "CLOSE"]
 WRITE_TOOLS = set(WRITES)
 # Any of these = the case has a result (notify_driver alone is not one).
-OUTCOME_TOOLS = WRITE_TOOLS - {"notify_driver"} | {"escalate"}
+OUTCOME_TOOLS = WRITE_TOOLS - {"notify_driver"} | {"escalate", "record_confirmation", "schedule_callback"}
 SETTLES = {"reschedule", "update_address", "confirm_cod", "send_payment_link"}  # after one, a driver note makes sense
 SPECS = {spec["function"]["name"]: spec for spec in TOOL_SPECS}
 
@@ -237,6 +281,10 @@ class Toolbox:
     stage: str = "VERIFY"
     events: list[ToolEvent] = field(default_factory=list)
     customer_spoke: bool = False  # set by the agent loop once the customer has said anything
+    # freight case only: the Continuity job, what the customer said (for the quote check), and who hears about it
+    job: dict[str, Any] | None = None
+    heard: list[str] = field(default_factory=list)
+    on_confirmation: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def awb(self) -> str:
@@ -286,6 +334,8 @@ class Toolbox:
             return {"ok": False, "error": "your tool arguments were not valid JSON; try again"}
         if self.finished:
             return {"ok": False, "error": "the call is over"}
+        if self.job is not None and name != "set_stage":
+            return self._freight(name, a)
         try:
             if name == "set_stage":
                 return self._set_stage(str(a.get("stage", "")))
@@ -323,6 +373,81 @@ class Toolbox:
             return {"ok": False, "error": f"bad arguments for {name}: {e}"}
         return {"ok": False, "error": f"unknown tool {name}"}
 
+    # ---- the freight case: a Continuity job, no DMS ---------------------------------------------------
+
+    def _freight(self, name: str, a: dict[str, Any]) -> dict[str, Any]:
+        """record_confirmation / schedule_callback / escalate for a follow-up job. Never raises."""
+        try:
+            if name == "record_confirmation":
+                return self._confirm(str(a.get("type") or ""), a.get("value"), str(a.get("quote") or ""))
+            if name == "schedule_callback":
+                when = str(a.get("when") or "").strip() or "later"
+                return self._confirm("CALLBACK", {"when": when}, str(a.get("quote") or ""))
+            if name == "escalate":
+                reason = str(a.get("reason") or "").strip() or "other"
+                value = {"reason": reason}
+                if a.get("summary"):
+                    value["summary"] = str(a["summary"])[:400]
+                result: dict[str, Any] = {"ok": True, "note": "handed over"}
+                assert self.job is not None
+                if self.heard and "ESCALATE" in self.job.get("allowed", []):
+                    result = self._confirm("ESCALATE", value, self.heard[-1])  # what we escalated on, word for word
+                self.stage = "ESCALATE"  # the call ends either way: a person takes over
+                return {**result, "ok": True}
+        except Exception as e:  # noqa: BLE001 - a guard bug must not crash the call
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        return {"ok": False, "error": f"{name} is not a tool for this call"}
+
+    def _confirm(self, type_: str, value: Any, quote: str) -> dict[str, Any]:
+        job = self.job
+        assert job is not None
+        allowed = list(job.get("allowed", []))
+        if type_ not in allowed:
+            return {"ok": False, "error": f"type {type_!r} is not allowed on this call; allowed: {allowed}"}
+        if type_ == "NO_ANSWER":
+            return {"ok": False, "error": "NO_ANSWER is for when nobody picks up; someone is on the line"}
+        value = dict(value) if isinstance(value, dict) else {}
+        quote = quote.strip().strip("\"'“”‘’").strip()
+        if not quote or not any(squash(quote) in squash(said) for said in self.heard):
+            return {
+                "ok": False,
+                "error": "that quote is not in anything the person said; use their exact words from one of their "
+                "turns, or ask them to confirm",
+            }
+        if type_ == "DETENTION_ACCEPTED":
+            problem = self._check_amount(value, quote)
+            if problem:
+                return {"ok": False, "error": problem}
+        for c in job.get("confirmations", []):  # the same thing twice: keep one, tell nobody again
+            if c["type"] == type_ and c["value"] == value and c["quote"] == quote:
+                return {"ok": True, "confirmation": c, "note": "already recorded"}
+        confirmation = {"type": type_, "value": value, "quote": quote}
+        from app.handoff.store import JOBS  # here, not at the top: the store reads settings on import
+
+        JOBS.add_confirmation(job["job_id"], confirmation)
+        if self.on_confirmation is not None:
+            self.on_confirmation(confirmation)
+        return {"ok": True, "confirmation": confirmation}
+
+    def _check_amount(self, value: dict[str, Any], quote: str) -> str | None:
+        """DETENTION_ACCEPTED: an amount, at most what the rate confirmation allows (facts.allowed)."""
+        assert self.job is not None
+        cap = (self.job.get("facts") or {}).get("allowed")
+        amount = value.get("amount")
+        if amount is None:  # "yes, that's fine": the amount is the one we proposed
+            if cap is None:
+                return "DETENTION_ACCEPTED needs value.amount"
+            value["amount"] = cap
+            return None
+        try:
+            number = float(str(amount).replace("$", "").replace(",", ""))
+        except ValueError:
+            return f"value.amount must be a number, not {amount!r}"
+        if cap is not None and number > float(cap) + 0.005:
+            return f"{number:g} is above what the rate confirmation allows ({float(cap):g}); you cannot agree to it"
+        value["amount"] = int(number) if number.is_integer() else number
+        return None
+
     def _check_rules(self, name: str, args: dict[str, Any]) -> dict[str, Any] | None:
         """Rules the model cannot break. None = allowed."""
         # Rule 0: only this case's tools (the model was never shown the others; this catches it inventing one).
@@ -349,6 +474,8 @@ class Toolbox:
         return None
 
     def _advance_after(self, name: str) -> None:
+        if self.job is not None and self.stage == "VERIFY":
+            self.stage = "EXPLAIN"  # freight: the opening named the person; anything that works moves past VERIFY
         """Stages follow what actually happened, so the model needs no extra round trip to report progress."""
         # Not update_address or mark_refused: after an address fix the customer may still pick a slot.
         after = {
@@ -378,3 +505,8 @@ class Toolbox:
             return {"ok": False, "error": "nothing is settled, refused or escalated yet; resolve or escalate"}
         self.stage = stage
         return {"ok": True, "stage": stage}
+
+
+def squash(text: str) -> str:
+    """Lower case, one space between words: the quote check ignores case and spacing."""
+    return re.sub(r"\s+", " ", text.lower()).strip()

@@ -51,6 +51,7 @@ async def duplex(ws: WebSocket) -> None:
             await ws.send_bytes(data)
 
     session: DuplexSession | None = None
+    current: RescueCall | None = None  # the call on this socket (freight: told when it ends)
     try:
         while True:
             msg = await ws.receive()
@@ -69,6 +70,9 @@ async def duplex(ws: WebSocket) -> None:
             if data.get("type") == "start":
                 if session:
                     await session.close()
+                if current is not None:
+                    current.finish()  # a new call on the same socket: the old one is over
+                    current = None
                 if recorder:
                     recorder.finish()
                     recorder = None
@@ -82,10 +86,11 @@ async def duplex(ws: WebSocket) -> None:
                     model = data.get("model")
                     brain = brain_for(str(model)[:80] if model else None, ws.app.state.rescue_brain, ws.app.state.llm)
                     voice = str(data.get("voice") or "female")  # RescueCall refuses a name not in SPEAKERS
-                    call = RescueCall(fresh_dms(), ref, brain, case=case, voice=voice)
+                    call = RescueCall(fresh_dms(), ref, brain, case=case, voice=voice, channel="live")
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})
                     continue
+                current = call
                 user = getattr(ws.state, "user", None)  # Supabase login on: who this is (the gate checked it)
                 limit = get_settings().daily_call_limit
                 if user is not None and await ws.app.state.call_log.calls_today(user.id) >= limit:
@@ -111,7 +116,7 @@ async def duplex(ws: WebSocket) -> None:
                     brain.name,
                     user_id=user.id if user else None,
                     case_id=call.case.id if call.case else None,
-                    voice=voice,
+                    voice=call.voice,  # freight turns a Hindi voice into its US twin
                 )
                 recorder = Recorder(log_, call_id)
                 await send_json(
@@ -132,5 +137,7 @@ async def duplex(ws: WebSocket) -> None:
     finally:
         if session:
             await session.close()
+        if current is not None:
+            current.finish()  # freight: "ended" once, even if the agent already ended it
         if recorder:
             recorder.finish()

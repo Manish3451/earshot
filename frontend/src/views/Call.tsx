@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { SetupForm, useCaseSetup, VOICES } from "../components/CaseSetup";
+import { HandoffBanner } from "../components/HandoffBanner";
 import { callGuard, HOME_EVENT, leaveOk } from "../lib/leave";
 import { useLiveCall, type Line, type Shipment, type State } from "../lib/useLiveCall";
 
@@ -37,7 +38,9 @@ const STAGES = ["VERIFY", "EXPLAIN", "DIAGNOSE", "RESOLVE", "CONFIRM", "UPDATE",
 const hr = (h: number) => `${h % 12 || 12}${h < 12 ? " am" : " pm"}`;
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const detail = (r: Shipment) =>
-  r.doctor
+  r.load_id
+    ? `Load ${r.load_id}${r.company ? ` · ${r.company}` : ""} · US English`
+    : r.doctor
     ? `${r.doctor} · ${r.day}, ${hr(r.hour ?? 0)} · prefers ${LANG[r.language] ?? r.language}`
     : `${r.failure_reason ? `Reason: ${REASON[r.failure_reason] ?? r.failure_reason}` : "Out for delivery"} · prefers ${LANG[r.language] ?? r.language}${r.cod_amount ? ` · COD ₹${r.cod_amount.toLocaleString("en-IN")}` : ""}`;
 
@@ -182,6 +185,7 @@ export default function Call() {
           </div>
         </section>
         <section aria-label="Set up the call" className="flex min-w-0 flex-[1_1_440px] flex-col gap-7 p-8 md:p-14">
+          <HandoffBanner job={setup.handoff.job} error={setup.handoff.error} />
           <SetupForm setup={setup} disabled={false} />
           {c.error && <p className="text-sm text-error">{c.error}</p>}
           <button
@@ -243,6 +247,7 @@ export default function Call() {
           ))}
         </ol>}
       </header>
+      {c.caseInfo?.kind === "freight" && <HandoffBanner job={setup.handoff.job} confirmations={c.dms?.confirmations} />}
 
       <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-wrap items-center gap-x-20 gap-y-10 px-2 md:px-10">
         <div className="mx-auto flex flex-none flex-col items-center gap-6">

@@ -1,6 +1,7 @@
 """The gate in front of the app when it is public (the RunPod proxy link): an access code, and an activity clock.
 
     request ─► Gate ─┬─ /api/health, /api/activity, the UI files ─► always open (nothing secret, nothing costly)
+                     ├─ POST /api/handoff/jobs ─► open here: it checks its own X-Handoff-Secret (app/handoff/routes.py)
                      └─ other /api/*, /ws/* ─► code right? ─► the app      wrong ─► 401 / closed socket
                      (and every request moves the activity clock that idle_stop.sh reads)
 
@@ -21,6 +22,7 @@ from urllib.parse import parse_qs
 from anyio import to_thread
 
 OPEN = ("/api/health", "/api/activity", "/api/auth/config")  # auth/config: how to log in (public values only)
+OWN_SECRET = "/api/handoff/jobs"  # POST from Continuity, server to server: it checks X-Handoff-Secret itself
 
 
 class Activity:
@@ -44,7 +46,7 @@ class Gate:
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         kind, path = scope["type"], scope.get("path", "")
         guarded = kind in ("http", "websocket") and (path.startswith("/ws/") or path.startswith("/api/"))
-        if not guarded or path in OPEN:
+        if not guarded or path in OPEN or (path == OWN_SECRET and scope.get("method") == "POST"):
             return await self.app(scope, receive, send)
         if self.verifier is not None:  # Supabase login: a valid token from an invited user, or nothing
             user = await self._user(scope)

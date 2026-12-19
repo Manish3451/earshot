@@ -4,6 +4,7 @@
 // text can change WHAT the agent tries, never what it is allowed to do.
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useHandoffJob } from "../lib/handoff";
 import type { CaseInfo } from "../lib/useLiveCall";
 
 export type CaseRow = CaseInfo & { tools: string[]; records: { ref: string; name: string; line: string }[] };
@@ -26,6 +27,7 @@ const EXAMPLE: Record<string, string> = {
   address_fix: "Ask for the floor and the colour of the gate too, and put both in the landmark.",
   clinic_reminder: "Remind them to bring their old prescription and to come 10 minutes early.",
   free_talk: "Be a big cricket fan who loves Mumbai street food, and tease me a little.",
+  freight_followup: "If they push back on the amount, ask how many hours they were at the receiver before anything else.",
 };
 const TOOL_LABEL: Record<string, string> = {
   get_slots: "look up slots",
@@ -36,6 +38,8 @@ const TOOL_LABEL: Record<string, string> = {
   confirm_cod: "confirm cash",
   send_payment_link: "payment link",
   get_doctor_slots: "look up doctor hours",
+  record_confirmation: "record confirmation",
+  schedule_callback: "schedule callback",
   confirm_appointment: "confirm",
   move_appointment: "move",
   cancel_appointment: "cancel",
@@ -50,9 +54,11 @@ export function useCaseSetup() {
   const [models, setModels] = useState<ModelRow[]>([]); // the server's fixed list (backend/app/adapters.py)
   const [model, setModel] = useState("keyword");
   const [voice, setVoice] = useState<Voice>("female");
+  const handoff = useHandoffJob(); // opened from Continuity (?job=<id>): that job, else null
 
   useEffect(() => {
-    api<CaseRow[]>("/api/rescue/cases").then(setCases, () => setCases([]));
+    // A freight follow-up only makes sense with a job from Continuity: hide the case until one exists.
+    api<CaseRow[]>("/api/rescue/cases").then((all) => setCases(all.filter((x) => x.kind !== "freight" || x.records.length > 0)), () => setCases([]));
     api<{ models: ModelRow[]; default: string }>("/api/rescue/brain").then(
       (b) => {
         setModels(b.models);
@@ -62,6 +68,19 @@ export function useCaseSetup() {
     );
   }, []);
   const keywordBrain = model === "keyword";
+
+  // From Continuity: preselect the freight case, this job and the US voice, so the user only presses Start.
+  const job = handoff.job;
+  useEffect(() => {
+    if (!job) return;
+    setCases((all) => {
+      const row = { ref: job.job_id, name: job.contact.name, line: `${job.load_id} · ${job.exception_code}` };
+      return all.map((x) => (x.id === "freight_followup" && !x.records.some((r) => r.ref === job.job_id) ? { ...x, records: [row, ...x.records] } : x));
+    });
+    setCaseId("freight_followup");
+    setRef(job.job_id);
+    setVoice("us_female");
+  }, [job, cases.length]);
 
   const picked = cases.find((x) => x.id === caseId);
   const chooseCase = (id: string) => {
@@ -76,7 +95,7 @@ export function useCaseSetup() {
     if (!text) return base;
     return { ...base, instructions: text, tools: (picked?.tools ?? []).filter((t) => !off.includes(t)) };
   };
-  return { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel, voice, setVoice, instructions, setInstructions, off, toggleTool, start, keywordBrain };
+  return { cases, picked, caseId, ref, setRef, chooseCase, models, model, setModel, voice, setVoice, instructions, setInstructions, off, toggleTool, start, keywordBrain, handoff };
 }
 
 type Setup = ReturnType<typeof useCaseSetup>;
@@ -89,6 +108,7 @@ const SHORT: Record<string, string> = {
   address_fix: "address + landmark",
   clinic_reminder: "confirm · move · cancel",
   free_talk: "chat · news · Hindi or English",
+  freight_followup: "detention · POD · callback",
 };
 
 export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean }) {

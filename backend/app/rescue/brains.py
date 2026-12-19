@@ -320,6 +320,65 @@ def _hr(h: int) -> str:
     return str(h if h <= 12 else h - 12)
 
 
+# The freight follow-up's keywords (English: the call is US English) and fixed sentences.
+F_ANGRY = ["ridiculous", "angry", "stop calling", "lawyer", "sue", "fed up", "bullshit", "harassment", "supervisor",
+           "manager", "scam", "unacceptable"]  # fmt: skip
+F_WRONG = ["wrong person", "wrong number", "not the right person", "doesn't work here", "does not work here",
+           "no longer works", "don't handle", "do not handle", "not my load", "who is this for"]  # fmt: skip
+F_SEND = ["send it", "send you", "send the pod", "email it", "email you", "i'll send", "i will send", "will send",
+          "send that", "fax it", "upload it"]  # fmt: skip
+F_CALLBACK = ["call me back", "call back", "callback", "busy", "in a meeting", "driving", "not a good time", "bad time",
+              "call me later", "call later"]  # fmt: skip
+F_DISPUTE = ["dispute", "disagree", "not fine", "no way", "not accept", "won't accept", "can't accept",
+             "cannot accept", "not right", "wrong amount", "we were there", "more than", "full amount",
+             "not okay", "not ok"]  # fmt: skip
+F_YES = ["yes", "yeah", "yep", "sure", "fine", "ok", "okay", "works", "agree", "accept", "deal", "sounds good",
+         "go ahead", "correct", "that's right"]  # fmt: skip
+# "Yeah, this is Chris" is NOT agreeing to $300: greetings, identity lines and hedges never count as a yes on
+# their own. They only count when the same sentence also names an amount or uses a clear agreement word.
+F_NOT_A_YES = ["this is", "speaking", "who is", "who's", "hello", "hey there", "maybe", "let me check", "i'll check",
+               "not sure", "don't know", "dont know", "think about", "need to check", "ask my", "hold on"]  # fmt: skip
+F_STRONG_YES = ["fine", "works", "agree", "accept", "deal", "sounds good", "go ahead", "confirm", "that's right",
+                "correct"]  # fmt: skip
+F_WHEN = ["tonight", "today", "tomorrow", "this afternoon", "this evening", "end of day", "in an hour", "next week",
+          "monday", "tuesday", "wednesday", "thursday", "friday", "later"]  # fmt: skip
+MONEY = re.compile(r"\$?\b(\d[\d,]*(?:\.\d+)?)\b")
+F = {
+    "ask": "Sorry, I didn't quite get that. {question}",
+    "DETENTION_ACCEPTED": "Great, so that's ${amount:g} for the detention on load {load}. Thanks, {first}, have a "
+    "good day!",
+    "DETENTION_DISPUTED": "Understood, I've noted that you dispute it. Our billing team will review and follow up. "
+    "Thanks!",
+    "POD_WILL_SEND": "Perfect, I've noted you'll send the proof of delivery {by}. Thanks, {first}!",
+    "CALLBACK": "No problem, we'll call you back {when}. Thanks!",
+    "WRONG_CONTACT": "Sorry about that, I'll update our records. Have a good day!",
+    "ESCALATE": "I understand. Someone from our team will follow up with you shortly. Thank you!",
+    "thanks": "Thanks, {first}. Have a good day!",
+    "escalated": "I understand. Someone from our team will follow up with you shortly. Thank you!",
+}
+
+
+def freight_question(job: dict[str, Any], facts: dict[str, Any]) -> str:
+    """The ask as one question the carrier can answer with a yes, a promise, or a "call me later"."""
+    load, allowed = job.get("load_id", "this load"), job.get("allowed", [])
+    if "DETENTION_ACCEPTED" in allowed and isinstance(facts.get("allowed"), int | float):
+        return f"Would ${facts['allowed']:g} work for the detention on load {load}?"
+    if "POD_WILL_SEND" in allowed:
+        return f"Could you send us the proof of delivery for load {load}, and by when?"
+    return f"Could you help us with load {load}?"
+
+
+def sentence(said: str, words: list[str]) -> str:
+    """The customer's own sentence that holds the keyword: the quote, word for word."""
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", said.strip()) if p.strip()]
+    return next((p for p in parts if has(p.lower(), words)), said.strip())
+
+
+def last_word(text: str, words: list[str]) -> str | None:
+    hits = [(p, w) for w in words for p in _positions(text, w)]
+    return max(hits)[1] if hits else None
+
+
 class KeywordBrain:
     """Decides one step at a time by looking at the stage, the customer's words and the tool
     results so far in this turn. Every branch ends in either one tool call or one fixed sentence."""
@@ -352,6 +411,8 @@ class KeywordBrain:
     def _decide(self, call: RescueCall) -> tuple[str, tuple[str, dict[str, Any]] | None]:
         if call.case is not None and call.case.kind == "chat":  # rules can't chat: say so, in the case's voice
             return ("मुझसे खुलकर बात करने के लिए ऊपर कोई AI मॉडल चुनिए। ये फ्री रूल्स सिर्फ़ तय वाक्य जानते हैं।", None)
+        if call.case is not None and call.case.kind == "freight":
+            return self._freight(call)
         lang = call.shipment["language"] if call.shipment["language"] in T["greet"] else "en"
         # Hinglish is SPOKEN in Devanagari, as in the LLM prompt (agent.py): Maya 2 reads Hindi in English letters
         # flat and accented ("Maaf kijiye, samajh nahi aaya" sounded wrong on a live call, 2026-12-18).
@@ -516,6 +577,62 @@ class KeywordBrain:
                 summary=f'Agent could not understand the customer. Last words: "{text[:200]}".',
             )
         return say("clarify")
+
+    # ---- the freight follow-up (a Continuity job): US English, one confirmation, then goodbye --------------
+
+    def _freight(self, call: RescueCall) -> tuple[str, tuple[str, dict[str, Any]] | None]:
+        """One step of a freight call. The order matters: anger first, then "wrong person", then a promise to send,
+        a callback, a dispute, and only then a yes (so "$300 is NOT fine" is a dispute, not a yes)."""
+        job, s = call.job or {}, call.scratch
+        allowed, facts = job.get("allowed", []), job.get("facts") or {}
+        said = call.last_customer_text or ""
+        text = said.lower()
+        did = {e.name: e for e in call.turn_events}
+        ok = {n for n, e in did.items() if e.result.get("ok")}
+        act = lambda name, **args: ("", (name, args))  # noqa: E731
+        first = first_name(call.shipment["customer_name"], "en")
+
+        if "escalate" in ok:
+            return (F["escalated"], None)
+        done = next((t for t in ("record_confirmation", "schedule_callback") if t in ok), None)
+        if done:  # recorded: close the call, then say the goodbye that fits what was recorded
+            if call.stage != "CLOSE" and not any(e.name == "set_stage" for e in call.turn_events):
+                return act("set_stage", stage="CLOSE")
+            c = did[done].result.get("confirmation") or {}
+            v = c.get("value") or {}
+            line = F.get(c.get("type", ""), F["thanks"])
+            return (line.format(first=first, amount=v.get("amount", ""), by=v.get("by", "soon"),
+                                when=v.get("when", "later"), load=job.get("load_id", "")), None)  # fmt: skip
+        if not said:
+            return (str(job.get("opening", "")), None)
+
+        tried = set(did)  # a tool that failed this turn is not tried again: ask instead
+        if has(text, F_ANGRY) and "escalate" not in tried:
+            return act("escalate", reason="angry", summary=f'The carrier got upset: "{said[:200]}"')
+        if has(text, F_WRONG) and "record_confirmation" not in tried:
+            return act("record_confirmation", type="WRONG_CONTACT", value={}, quote=sentence(said, F_WRONG))
+        if "POD_WILL_SEND" in allowed and has(text, F_SEND) and "record_confirmation" not in tried:
+            by = last_word(text, F_WHEN) or "soon"
+            return act("record_confirmation", type="POD_WILL_SEND", value={"by": by}, quote=sentence(said, F_SEND))
+        if has(text, F_CALLBACK) and "schedule_callback" not in tried:
+            when = last_word(text, F_WHEN) or "later"
+            return act("schedule_callback", when=when, quote=sentence(said, F_CALLBACK))
+        if "DETENTION_DISPUTED" in allowed and has(text, F_DISPUTE) and "record_confirmation" not in tried:
+            value = {"reason": sentence(said, F_DISPUTE)}
+            if has(text, ["proof", "logs", "eld", "timestamps", "paperwork"]):
+                value["will_send_proof"] = True
+            return act("record_confirmation", type="DETENTION_DISPUTED", value=value, quote=sentence(said, F_DISPUTE))
+        clear_yes = has(text, F_YES) and (
+            not has(text, F_NOT_A_YES) or has(text, F_STRONG_YES) or bool(MONEY.search(said)))
+        if "DETENTION_ACCEPTED" in allowed and clear_yes and "record_confirmation" not in tried:
+            amounts = [float(n.replace(",", "")) for n in MONEY.findall(said)]
+            value = {"amount": amounts[-1]} if amounts else {}  # no number: the amount we proposed (toolbox fills it)
+            return act("record_confirmation", type="DETENTION_ACCEPTED", value=value, quote=sentence(said, F_YES))
+
+        s["misses"] = s.get("misses", 0) + 1
+        if s["misses"] >= 3 and "escalate" not in tried:
+            return act("escalate", reason="not_understood", summary=f'Could not understand the carrier: "{said[:200]}"')
+        return (F["ask"].format(question=freight_question(job, facts)), None)
 
     @staticmethod
     def _when(call: RescueCall, lang: str) -> str:
