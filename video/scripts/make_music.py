@@ -5,6 +5,7 @@
 The video decides how loud it plays (quiet under the calls, fuller between them): see Video.tsx.
 Run: cd speech && uv run python ../video/scripts/make_music.py           (calm, for the demo film)
      cd speech && uv run python ../video/scripts/make_music.py promo     (120 bpm + drums, for the 45 s promo)
+     cd speech && uv run python ../video/scripts/make_music.py promo2    (128 bpm, drums from bar one, + whoosh.wav)
 """
 
 import sys
@@ -13,9 +14,12 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-PROMO = len(sys.argv) > 1 and sys.argv[1] == "promo"
-OUT = Path(__file__).resolve().parents[1] / "public" / ("promo/music.wav" if PROMO else "edit/music.wav")
-SR, BPM, SECONDS = (48_000, 120, 50) if PROMO else (48_000, 100, 64)
+PRESET = sys.argv[1] if len(sys.argv) > 1 else "film"
+PROMO = PRESET in ("promo", "promo2")
+FOLDER = {"film": "edit", "promo": "promo", "promo2": "promo2"}[PRESET]
+OUT = Path(__file__).resolve().parents[1] / "public" / FOLDER / "music.wav"
+SR, BPM, SECONDS = {"film": (48_000, 100, 64), "promo": (48_000, 120, 50), "promo2": (48_000, 128, 36)}[PRESET]
+DRUMS_FROM = 1 if PRESET == "promo2" else 2  # bars of music before the drums come in
 BAR = 4 * 60 / BPM  # 2.4 s
 CHORDS = [  # MIDI notes
     [57, 60, 64, 67, 71],  # Am9
@@ -81,7 +85,7 @@ def drums() -> np.ndarray:
     out = np.zeros_like(t)
     beat = 60 / BPM
     rng = np.random.default_rng(7)
-    for k, start in enumerate(np.arange(2 * BAR, SECONDS - BAR, beat / 2)):  # drums enter after two bars
+    for k, start in enumerate(np.arange(DRUMS_FROM * BAR, SECONDS - BAR, beat / 2)):
         a = int(start * SR)
         if k % 2 == 0:  # kick: a falling sine, 60 → 40 Hz
             n = int(0.25 * SR)
@@ -95,7 +99,7 @@ def drums() -> np.ndarray:
 
 if __name__ == "__main__":
     a = arp()
-    d = 0.6 * drums() if PROMO else 0
+    d = (0.8 if PRESET == "promo2" else 0.6) * drums() if PROMO else 0
     left = 0.55 * pad(-0.003) + 0.5 * bass() + 0.22 * a + d
     right = 0.55 * pad(+0.003) + 0.5 * bass() + 0.22 * np.roll(a, int(0.012 * SR)) + d  # tiny delay: width
     mix = np.stack([left, right], axis=1)
@@ -104,3 +108,11 @@ if __name__ == "__main__":
     OUT.parent.mkdir(parents=True, exist_ok=True)
     sf.write(OUT, mix.astype(np.float32), SR)
     print(f"{OUT.name}: {SECONDS} s, peak {np.abs(mix).max():.2f}")
+    if PRESET == "promo2":  # the cut sound: a short noise sweep, high to low, panned slightly
+        n = int(0.32 * SR)
+        tt = np.arange(n) / SR
+        noise = np.random.default_rng(3).standard_normal(n)
+        sweep = lowpass(noise, 6000) * np.sin(np.pi * tt / tt[-1]) ** 2
+        w = np.stack([sweep, np.roll(sweep, int(0.004 * SR))], axis=1)
+        sf.write(OUT.parent / "whoosh.wav", (w / np.abs(w).max() * 0.5).astype(np.float32), SR)
+        print("whoosh.wav: 0.32 s")
