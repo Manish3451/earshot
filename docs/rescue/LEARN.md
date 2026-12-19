@@ -673,7 +673,7 @@ In the app: voices "Female/Male · US English" (Ava, Michael) switch the whole c
 - `backend/app/duplex/session.py`: a call with a US voice asks for `language="English"` on every transcription (`stt_language`).
 - `speech/speech/stt.py`: `WhisperEars` (Whisper large-v3-turbo, MIT) and `MixedEars`, a router: English → Whisper, anything else → Maya Transcribe. `STT_BACKEND=mixed` on Modal.
 
-**Why:** asking Maya Transcribe for English changed nothing (same text, word for word): it still wrote "आई can book यू" and heard "Oak Street Plumbing" as "ओक stream swimming". Whisper got 5/5 Kokoro clips word for word (Mac CPU, clean synthetic audio: real phone audio is harder).
+**Why:** asking Maya Transcribe for English changed nothing (same text, word for word): it still wrote "आई can book यू" and heard "Oak Street Plumbing" as "ओक stream swimming". Whisper got 5/5 Kokoro clips word for word (Mac CPU, clean synthetic audio: real phone audio is harder). Live on the L40S (2026-12-19): Whisper 88–119 ms per English clip, exact; Maya Transcribe 186–225 ms for the Hindi line, unchanged.
 
 ```
 US voice call ─► stt(audio, "English") ─► MixedEars ─┬─ English ─► Whisper large-v3-turbo
