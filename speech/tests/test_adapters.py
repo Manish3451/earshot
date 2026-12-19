@@ -211,6 +211,17 @@ def test_tts_speed_wraps_any_voice(monkeypatch):
     assert voice.name.endswith("1.25x")
 
 
+def test_in_mixed_mode_the_speed_up_is_for_maya_only(monkeypatch):
+    from speech.speed import FasterVoice
+    from speech.tts import KokoroVoice, MixedVoice
+
+    monkeypatch.setenv("TTS_BACKEND", "mixed")
+    monkeypatch.setenv("TTS_SPEED", "1.25")
+    voice = make_voice()
+    assert isinstance(voice, MixedVoice)
+    assert isinstance(voice.default, FasterVoice) and isinstance(voice.kokoro, KokoroVoice)
+
+
 def _wav(seconds: float) -> bytes:
     buf = io.BytesIO()
     sf.write(buf, np.zeros(int(16_000 * seconds), dtype=np.float32), 16_000, format="WAV")

@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
     # Which models: STT_BACKEND and TTS_BACKEND (see ports.py). Loaded once (seconds), not per request.
     # On Modal the transcriber is loaded earlier, at the same time as Maya 2 (modal_app.py): reuse it if so.
     app.state.stt = getattr(app.state, "stt", None) or make_ears()
-    app.state.voice = make_voice()
+    app.state.voice = getattr(app.state, "voice", None) or make_voice()  # Modal makes (and warms) it earlier
     app.state.turn = make_turn()  # TURN_BACKEND=smart|fake|off: has the speaker finished?
     stt = app.state.stt
     log.warning("%s ready on %s (load %.1f s, warm-up %.1f s)", stt.name, stt.device, stt.load_s, stt.warm_s)

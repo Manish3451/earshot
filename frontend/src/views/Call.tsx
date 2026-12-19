@@ -178,7 +178,7 @@ export default function Call() {
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-muted">
             {voice}
             <span>Hearing: Maya Transcribe</span>
-            <span>Voice: Maya 2 · {setup.voice === "male" ? "Abhay" : "Nivedita"}</span>
+            <span>Voice: {VOICES.find((v) => v.id === setup.voice)?.model ?? "Maya 2 · Nivedita"}</span>
           </div>
         </section>
         <section aria-label="Set up the call" className="flex min-w-0 flex-[1_1_440px] flex-col gap-7 p-8 md:p-14">

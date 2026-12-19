@@ -43,6 +43,7 @@ AUDIO_CACHE_SIZE, CACHE_MAX_CHARS = 64, 60
 # they were heard. It hides the wait, it does not remove it. INSTANT_ACK=false turns it off.
 ACK = {"en": ["Okay.", "Right.", "Mm-hm."], "hi": ["अच्छा।", "हम्म।", "जी।"]}  # rotated: one "जी।" every turn grated
 CHAT_ACK = ["हम्म।", "अच्छा!", "ओह।"]  # free talk: a friend, so no formal "जी।"
+CHAT_ACK_EN = ["Hmm.", "Oh!", "Right."]  # free talk with a US voice
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 # Live words: while the customer talks, the audio so far is transcribed again every LIVE_EVERY_S and shown in grey.
 # Only one at a time, and none during a pause, so the final transcript (which the answer waits for) gets the GPU.
@@ -117,7 +118,10 @@ class DuplexSession:
         self.carry: str | None = None  # half a sentence taken back: joined to the customer's next words
         self.language = call.shipment["language"]
         self.chat = call.case is not None and call.case.kind == "chat"
-        acks = CHAT_ACK if self.chat else ACK["en" if self.language == "en" else "hi"]
+        if self.chat:
+            acks = CHAT_ACK_EN if call.english else CHAT_ACK
+        else:
+            acks = ACK["en" if self.language == "en" else "hi"]
         self.acks = acks if instant_ack else []
         self.ack: str | None = self.acks[0] if self.acks else None
         self.acks_said = 0

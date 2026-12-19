@@ -81,7 +81,7 @@ async def duplex(ws: WebSocket) -> None:
                     case = with_instructions(case, str(data.get("instructions") or "")[: MAX_PROMPT + 1], tools)
                     model = data.get("model")
                     brain = brain_for(str(model)[:80] if model else None, ws.app.state.rescue_brain, ws.app.state.llm)
-                    voice = "male" if data.get("voice") == "male" else "female"
+                    voice = str(data.get("voice") or "female")  # RescueCall refuses a name not in SPEAKERS
                     call = RescueCall(fresh_dms(), ref, brain, case=case, voice=voice)
                 except ValueError as e:
                     await send_json({"type": "error", "message": str(e)})

@@ -98,6 +98,12 @@ class KokoroVoice:
         self.name = f"Kokoro-82M ({voice})"
         self._pipes: dict[str, object] = {}
 
+    def warm(self) -> None:
+        """Load both accents and every allowed voice now (start-up), so no caller waits for a first-use load."""
+        for name in KOKORO_VOICES:
+            for _ in self._pipe(name[0])("Hello.", voice=name):
+                pass
+
     def _pipe(self, lang: str):
         if lang not in self._pipes:  # loaded on first use: ~0.3 GB of weights, a few seconds
             from kokoro import KPipeline
@@ -134,6 +140,9 @@ class MixedVoice:
         self.default, self.kokoro = default, kokoro
         self.name = f"{default.name} + {kokoro.name.split(' (')[0]}"
 
+    def warm(self) -> None:
+        self.kokoro.warm()
+
     def stream(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         if voice in KOKORO_VOICES:
             return self.kokoro.stream(text, language, voice)
@@ -164,10 +173,15 @@ def _kokoro() -> KokoroVoice:
 VOICES = {
     "maya2": _maya2,
     "kokoro": _kokoro,
-    "mixed": lambda: MixedVoice(_maya2(), _kokoro()),  # production: Hindi by Maya 2, US/UK English by Kokoro
+    "mixed": lambda: MixedVoice(_sped(_maya2()), _kokoro()),  # production: Hindi by Maya 2, US/UK English by Kokoro
     "say": MacSayVoice,
     "fake": FakeVoice,
 }
+
+
+def _sped(voice: Voice) -> Voice:
+    speed = float(os.environ.get("TTS_SPEED") or 1)
+    return FasterVoice(voice, speed) if speed != 1 else voice  # TTS_SPEED=1.25: same voice, 25% quicker
 
 
 def make_voice() -> Voice:
@@ -175,5 +189,5 @@ def make_voice() -> Voice:
     if backend not in VOICES:
         raise ValueError(f"TTS_BACKEND={backend!r}: choose one of {sorted(VOICES)}")
     voice = VOICES[backend]()
-    speed = float(os.environ.get("TTS_SPEED") or 1)
-    return FasterVoice(voice, speed) if speed != 1 else voice  # TTS_SPEED=1.25: same voice, 25% quicker
+    # TTS_SPEED was tuned for Maya 2's pace; in "mixed" it applies to Maya 2 only, Kokoro keeps its natural pace.
+    return voice if backend == "mixed" else _sped(voice)

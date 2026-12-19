@@ -39,7 +39,10 @@ IDLE_SECONDS = int(os.environ.get("EARSHOT_IDLE_S", "600"))
 
 MAYA2_REPO = "https://github.com/MayaResearch/maya2-native"
 MAYA2_COMMIT = "c6b376868e268551d065c4206193e96257bef4a1"  # pinned: a later change upstream cannot break a build
-MODELS = ("maya-research/maya-transcribe", "maya-research/maya2-native")
+MODELS = ("maya-research/maya-transcribe", "maya-research/maya2-native", "hexgrad/Kokoro-82M")
+SPACY_EN = (  # Kokoro's English pronunciation step needs this small spaCy model; installed at build, not at first call
+    "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+)
 HF = "/hf"  # where the Volume is mounted; HF_HOME points here so both venvs find the same weights
 MAYA2_PORT = 8080
 
@@ -48,7 +51,7 @@ hf_cache = modal.Volume.from_name("earshot-hf-cache", create_if_missing=True)
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    .apt_install("git", "curl", "libsndfile1")
+    .apt_install("git", "curl", "libsndfile1", "espeak-ng")  # espeak-ng: Kokoro's fallback for unknown words
     .pip_install("uv")
     # 1. Maya 2 in its OWN venv: it pins older torch/transformers than Maya Transcribe needs (as in runpod/setup.sh).
     .run_commands(
@@ -62,14 +65,16 @@ image = (
     .run_commands(
         "cd /opt/speech && uv export --frozen --no-dev --no-hashes --no-emit-project -o requirements.txt"
         " && uv pip install --system -r requirements.txt"
+        f" && uv pip install --system {SPACY_EN}"
     )
     .env(
         {
             "HF_HOME": HF,
-            "TTS_BACKEND": "maya2",
+            "TTS_BACKEND": "mixed",  # Maya 2 for Hindi voices, Kokoro-82M for US/UK English (speech/tts.py)
+            "KOKORO_DEVICE": "cuda",
             "MAYA2_URL": f"http://127.0.0.1:{MAYA2_PORT}",
             "MAYA2_VOICE": "Nivedita",  # the voice you picked (EVAL 7p)
-            "TTS_SPEED": "1.25",
+            "TTS_SPEED": "1.25",  # Maya 2 only (Kokoro keeps its own pace)
         }
     )
     # 3. Our code last: editing it rebuilds only this thin layer, not the big installs above.
@@ -128,9 +133,15 @@ class Speech:
 
         from speech.server import app as speech_app  # only the container has these libraries
         from speech.stt import make_ears
+        from speech.tts import make_voice
 
         speech_app.state.stt = make_ears()  # loads (and warms up) while Maya 2 loads in the other process
         print(f"cold start: Maya Transcribe ready at {self.since()} s")
+        voice = make_voice()
+        if hasattr(voice, "warm"):
+            voice.warm()  # Kokoro: both accents and all 6 voices, ~1 s on the GPU
+        speech_app.state.voice = voice
+        print(f"cold start: Kokoro ready at {self.since()} s")
         while True:
             if self.maya2.poll() is not None:  # it crashed: show why instead of waiting forever
                 raise RuntimeError("Maya 2 stopped while starting:\n" + Path("/tmp/maya2.log").read_text()[-3000:])

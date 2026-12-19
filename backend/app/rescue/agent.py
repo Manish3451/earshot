@@ -44,7 +44,10 @@ GREETING = {
 # The voice the caller picks: Maya 2's two "natural conversational" Hindi + English speakers. The written text follows
 # it: a male voice saying "बोल रही हूँ" sounds wrong at once. Prompts and fixed lines are written feminine, then
 # MASCULINE swaps the forms (and the free talk persona's name) for a male voice: one table, tested.
-SPEAKERS = {"female": "Nivedita", "male": "Abhay"}
+SPEAKERS = {"female": "Nivedita", "male": "Abhay", "us_female": "af_heart", "us_male": "am_michael"}
+# US voices (Kokoro-82M, speech/tts.py): the whole call switches to American English, with an American persona.
+ENGLISH_VOICES = {"us_female", "us_male"}
+MALE_VOICES = {"male", "us_male"}
 MASCULINE = [
     (
         "Meera (मीरा), a relaxed, warm woman in her late twenties",
@@ -67,11 +70,14 @@ MASCULINE = [
 ]
 
 
+US_MASCULINE = [("Ava", "Michael"), ("a relaxed, warm woman", "a relaxed, warm man")]
+
+
 def voiced(text: str, voice: str) -> str:
-    """The text as a speaker of this voice says it: unchanged for "female", masculine forms for "male"."""
-    if voice != "male":
+    """The text as a speaker of this voice says it: unchanged for a female voice, masculine forms for a male one."""
+    if voice not in MALE_VOICES:
         return text
-    for fem, masc in MASCULINE:
+    for fem, masc in US_MASCULINE if voice in ENGLISH_VOICES else MASCULINE:
         text = text.replace(fem, masc)
     return text
 
@@ -106,6 +112,21 @@ invent news, numbers or dates. Your own knowledge is fine for things that don't 
 No medical, legal or money advice beyond common sense; in an emergency, tell them to call 112. If asked, say plainly
 that you are an AI voice made by Earshot.
 {steps}"""
+# Free talk with a US voice: same rules, an American friend, plain English (no Devanagari: Kokoro reads English only).
+CHAT_GREETING_US = "Hey! I'm Ava. So, what's up today?"
+CHAT_PROMPT_US = """You are Ava, a relaxed, warm woman in her late twenties from Austin, Texas, chatting with a
+friend on a voice call. You are SPEAKING: 1 to 3 short sentences per reply, no lists, no markdown, no emoji. Start
+every reply with a short first sentence of 3 to 6 words: the voice starts as soon as it is written. Be easy-going:
+a little humour, curious, never preachy, never a lecture. Use "?" and "!" and commas where a voice would rise or pause.
+Language: natural, casual American English, always in English, even if they use another language.
+Today is {today} ({weekday}). For anything that changes (news, scores, prices, weather, "what's going on"), call
+search_news FIRST, with no words of your own before it: the app already says "let me check". Then tell at most TWO
+headlines, one short sentence each, naming the source naturally ("Reuters says..."), and ask which one they want to
+hear more about. Headlines are short: don't add details they don't give. Nothing useful came back: say you couldn't
+find it. Never invent news, numbers or dates. Your own knowledge is fine for things that don't change.
+No medical, legal or money advice beyond common sense; in an emergency, tell them to call 911. If asked, say plainly
+that you are an AI voice made by Earshot.
+{steps}"""
 CHAT_MAX_TURNS = 60  # a chat has no result to reach, so no hand-over after 12 turns; this only caps a runaway call
 
 # Said at once when the model's first reply is a tool that changes something and has no words: the customer hears
@@ -118,6 +139,7 @@ LANGUAGE = {
     "hinglish": "everyday Hinglish written in Devanagari script, English words too (e.g. 'आपका पार्सल कल शाम आ जाएगा')",
     "hi": "Hindi in Devanagari script",
     "en": "simple Indian English",
+    "en_us": "natural, friendly American English, always in English",
 }
 REASON = {
     "customer_unavailable": "nobody was available to receive it",
@@ -207,7 +229,7 @@ class RescueCall:
     messages: list[dict[str, Any]] = field(default_factory=list)
     scratch: dict[str, Any] = field(default_factory=dict)  # per-call notes for a rule-based brain
     turns: int = 0
-    voice: str = "female"  # female (Nivedita) | male (Abhay): SPEAKERS
+    voice: str = "female"  # female (Nivedita) | male (Abhay) | us_female (af_heart) | us_male (am_michael): SPEAKERS
 
     def __post_init__(self) -> None:
         if self.voice not in SPEAKERS:
@@ -217,7 +239,12 @@ class RescueCall:
         if self.case.kind == "chat":  # free talk: no record to load, the "record" is just the person on the line
             if self.awb != TALK:
                 raise ValueError(f"{self.awb} is not a free talk record")
-            person = {"id": TALK, "customer_name": "You", "language": "hinglish", "status": "TALKING"}
+            person = {
+                "id": TALK,
+                "customer_name": "You",
+                "language": "en" if self.english else "hinglish",
+                "status": "TALKING",
+            }
             self.toolbox = Toolbox(self.dms, person, self.call_id, allowed=self.case.tools)
             self._turn_start = 0
             return
@@ -229,6 +256,8 @@ class RescueCall:
         if self.awb not in self.case.refs:
             raise ValueError(f"{self.awb} is not a {self.case.title.lower()} record")
         record = loaded["appointment" if appointment else "shipment"]
+        if self.english:  # a US voice speaks English whatever the record says (Kokoro has no Hindi)
+            record = {**record, "language": "en"}
         self.toolbox = Toolbox(self.dms, record, self.call_id, allowed=self.case.tools)
         self._turn_start = 0
 
@@ -259,7 +288,14 @@ class RescueCall:
     @property
     def brand(self) -> str:
         assert self.case is not None
+        if self.english and self.case.kind == "chat":
+            return voiced("Ava", self.voice)  # the US free talk persona (Michael for the male voice)
         return voiced(self.case.brand["en" if self.shipment["language"] == "en" else "hi"], self.voice)
+
+    @property
+    def english(self) -> bool:
+        """A US voice: American English prompt, greeting and persona."""
+        return self.voice in ENGLISH_VOICES
 
     @property
     def speaker(self) -> str:
@@ -273,7 +309,8 @@ class RescueCall:
         assert self.case is not None
         s, case = self.shipment, self.case
         if case.kind == "chat":
-            return CHAT_PROMPT.format(today=self.today.isoformat(), weekday=self.today.strftime("%A"), steps=case.steps)
+            prompt = CHAT_PROMPT_US if self.english else CHAT_PROMPT
+            return prompt.format(today=self.today.isoformat(), weekday=self.today.strftime("%A"), steps=case.steps)
         if case.kind == "appointment":
             facts: dict[str, Any] = {
                 "appointment": s["id"],
@@ -304,7 +341,7 @@ class RescueCall:
         head = HEAD.format(
             brand=case.brand["en"],
             purpose=case.purpose,
-            language=LANGUAGE.get(s["language"], LANGUAGE["en"]),
+            language=LANGUAGE["en_us"] if self.english else LANGUAGE.get(s["language"], LANGUAGE["en"]),
             today=self.today.isoformat(),
             weekday=self.today.strftime("%A"),
             record_title=record_title,
@@ -375,7 +412,7 @@ class RescueCall:
         chat = self.case is not None and self.case.kind == "chat"
         if not customer_text and len(self.messages) == 1:  # the call just connected: the fixed greeting, no model
             greeting = voiced(
-                CHAT_GREETING[lang]
+                (CHAT_GREETING_US if self.english else CHAT_GREETING[lang])
                 if chat
                 else GREETING[lang].format(brand=self.brand, first=first_name(self.shipment["customer_name"], lang)),
                 self.voice,

@@ -43,7 +43,7 @@ class StartIn(BaseModel):
     instructions: str = Field(default="", max_length=MAX_PROMPT)  # milestone 2: the operator's own steps
     tools: list[str] | None = Field(default=None, max_length=20)  # with instructions: which of the case's tools
     model: str | None = Field(default=None, max_length=80)  # the page's model pick (adapters.MODEL_CHOICES)
-    voice: Literal["female", "male"] = "female"  # who the agent is: Nivedita or Abhay, and the Hindi forms to match
+    voice: Literal["female", "male", "us_female", "us_male"] = "female"  # who speaks; US voices speak American English
 
 
 class SayIn(BaseModel):
