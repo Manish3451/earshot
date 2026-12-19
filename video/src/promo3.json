@@ -1,0 +1,123 @@
+{
+ "bpm": 150,
+ "fpb": 12,
+ "total_beats": 88,
+ "total_frames": 1056,
+ "sections": {
+  "hook": {
+   "start": 0,
+   "beats": 8
+  },
+  "roll": {
+   "start": 8,
+   "beats": 24
+  },
+  "wall": {
+   "start": 32,
+   "beats": 24
+  },
+  "switch": {
+   "start": 56,
+   "beats": 16
+  },
+  "stats": {
+   "start": 72,
+   "beats": 8
+  },
+  "cta": {
+   "start": 80,
+   "beats": 8
+  }
+ },
+ "roll": [
+  {
+   "id": "ava",
+   "name": "Ava",
+   "tag": "US \u00b7 English",
+   "start": 8,
+   "beats": 3
+  },
+  {
+   "id": "michael",
+   "name": "Michael",
+   "tag": "US \u00b7 English",
+   "start": 11,
+   "beats": 3
+  },
+  {
+   "id": "emma",
+   "name": "Emma",
+   "tag": "UK \u00b7 English",
+   "start": 14,
+   "beats": 3
+  },
+  {
+   "id": "george",
+   "name": "George",
+   "tag": "UK \u00b7 English",
+   "start": 17,
+   "beats": 5
+  },
+  {
+   "id": "meera",
+   "name": "Meera",
+   "tag": "India \u00b7 Hindi",
+   "start": 22,
+   "beats": 5
+  },
+  {
+   "id": "kabir",
+   "name": "Kabir",
+   "tag": "India \u00b7 Hindi",
+   "start": 27,
+   "beats": 5
+  }
+ ],
+ "wall": [
+  {
+   "id": "uc_dental",
+   "start": 33.0
+  },
+  {
+   "id": "uc_delivery",
+   "start": 35.0
+  },
+  {
+   "id": "uc_plumbing",
+   "start": 37.0
+  },
+  {
+   "id": "uc_payment",
+   "start": 39.0
+  },
+  {
+   "id": "uc_clinic",
+   "start": 41.0
+  },
+  {
+   "id": "uc_table",
+   "start": 43.0
+  }
+ ],
+ "switch": [
+  {
+   "kind": "title",
+   "start": 56,
+   "beats": 4
+  },
+  {
+   "kind": "voice",
+   "id": "meera_en",
+   "name": "Meera",
+   "start": 60,
+   "beats": 5
+  },
+  {
+   "kind": "voice",
+   "id": "kabir_en",
+   "name": "Kabir",
+   "start": 65,
+   "beats": 7
+  }
+ ]
+}
