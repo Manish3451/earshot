@@ -81,6 +81,57 @@ class MayaTranscriber:
         return Transcript(text, round(audio_s, 2), round((time.perf_counter() - start) * 1000, 1), self.device)
 
 
+WHISPER_ID = "openai/whisper-large-v3-turbo"  # MIT, 0.8B: native English (Maya writes "I"/"you" in Devanagari)
+ENGLISH = {"English", "english", "en"}
+
+
+class WhisperEars:
+    """Adapter for the Ears port: Whisper large-v3-turbo, forced to English. Used for calls with a US/UK voice.
+
+    Measured on Kokoro clips (2026-12-19): 5/5 word for word, names included ("Oak Street Plumbing"), where Maya
+    Transcribe wrote "ओक stream swimming" and "आई can book यू" even with language=English.
+    """
+
+    def __init__(self, model_id: str = WHISPER_ID, device: str | None = None):
+        from transformers import pipeline
+
+        self.name = model_id
+        self.device, self.dtype = pick_device() if device is None else (device, torch.float32)
+        start = time.perf_counter()
+        self.asr = pipeline("automatic-speech-recognition", model=model_id, dtype=self.dtype, device=self.device)
+        self.load_s = time.perf_counter() - start
+        start = time.perf_counter()
+        self.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32))  # first call sets up kernels: pay it at start-up
+        self.warm_s = time.perf_counter() - start
+
+    @torch.inference_mode()
+    def transcribe(self, audio: np.ndarray, style: str = "mixed", language: str = "English") -> Transcript:
+        audio_s = len(audio) / SAMPLE_RATE
+        if audio_s > MAX_SECONDS:
+            raise ValueError(f"clip is {audio_s:.1f} s; the model takes at most {MAX_SECONDS} s")
+        start = time.perf_counter()
+        out = self.asr(
+            {"raw": audio, "sampling_rate": SAMPLE_RATE}, generate_kwargs={"language": "english", "task": "transcribe"}
+        )
+        text = out["text"].strip()
+        return Transcript(text, round(audio_s, 2), round((time.perf_counter() - start) * 1000, 1), self.device)
+
+
+class MixedEars:
+    """A router for the Ears port: language "English" goes to the English model, everything else to Maya."""
+
+    def __init__(self, default: Ears, english: Ears):
+        self.default, self.english = default, english
+        self.name = f"{default.name} + {english.name}"
+        self.device = default.device
+        self.load_s = default.load_s + english.load_s
+        self.warm_s = default.warm_s + english.warm_s
+
+    def transcribe(self, audio: np.ndarray, style: str = "mixed", language: str = "Hindi") -> Transcript:
+        ears = self.english if language in ENGLISH else self.default
+        return ears.transcribe(audio, style, language)
+
+
 class FakeEars:
     """Adapter for the Ears port that loads nothing: always "hears" the same words. For tests and for running the
     service with no GPU and no model download (STT_BACKEND=fake)."""
@@ -98,7 +149,12 @@ class FakeEars:
 
 
 # The adapter table: STT_BACKEND picks one. Add a model here (and nowhere else in the service).
-EARS = {"maya": MayaTranscriber, "fake": FakeEars}
+EARS = {
+    "maya": MayaTranscriber,
+    "whisper": WhisperEars,
+    "mixed": lambda: MixedEars(MayaTranscriber(), WhisperEars()),  # production: Hindi by Maya, English by Whisper
+    "fake": FakeEars,
+}
 
 
 def make_ears() -> Ears:

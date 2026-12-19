@@ -41,11 +41,13 @@ class SpeechClient:
         self.url = url.rstrip("/")
         self.http = httpx.AsyncClient(timeout=30.0, headers=headers or {})
 
-    async def stt(self, pcm16k: bytes) -> dict[str, Any]:
-        return await self.stt_file(to_wav(pcm16k))
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict[str, Any]:
+        return await self.stt_file(to_wav(pcm16k), language)
 
-    async def stt_file(self, audio: bytes) -> dict[str, Any]:
-        r = await self.http.post(f"{self.url}/stt", params={"style": "mixed"}, content=audio)
+    async def stt_file(self, audio: bytes, language: str = "Hindi") -> dict[str, Any]:
+        # Maya Transcribe is steered by a prompt: "Hindi" + style mixed keeps English words in Latin letters (Hinglish);
+        # "English" writes English only, for calls with a US voice.
+        r = await self.http.post(f"{self.url}/stt", params={"style": "mixed", "language": language}, content=audio)
         r.raise_for_status()
         out = r.json()
         out["text"] = tidy(out.get("text") or "")
@@ -75,10 +77,10 @@ class FakeSpeech:
     def __init__(self, heard: str = "haan ji"):
         self.heard = heard
 
-    async def stt(self, pcm16k: bytes) -> dict[str, Any]:
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict[str, Any]:
         return {"text": self.heard, "ms": 0.0, "audio_s": round(len(pcm16k) / 2 / 16_000, 2), "device": "none"}
 
-    async def stt_file(self, audio: bytes) -> dict[str, Any]:
+    async def stt_file(self, audio: bytes, language: str = "Hindi") -> dict[str, Any]:
         return {"text": self.heard, "ms": 0.0, "device": "none"}
 
     async def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:

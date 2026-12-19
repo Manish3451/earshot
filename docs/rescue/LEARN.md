@@ -666,3 +666,23 @@ In the app: voices "Female/Male · US English" (Ava, Michael) switch the whole c
 4. *Small models matter*: 82M parameters (Maya 2 is ~1.7B+) is why Kokoro runs on a laptop CPU, and why it can share the GPU with Maya cheaply.
 - Resources: the Kokoro-82M model card on Hugging Face (hexgrad), and StyleTTS 2 (Li et al., 2023), the architecture Kokoro builds on: read the abstract and Figure 1.
 - Check yourself: what happens if the app asks Maya 2 (`TTS_BACKEND=maya2`) for `af_heart`? Where would you add a check?
+
+## Milestone: English calls are transcribed by Whisper (2026-12-19)
+
+**What changed, and where**
+- `backend/app/duplex/session.py`: a call with a US voice asks for `language="English"` on every transcription (`stt_language`).
+- `speech/speech/stt.py`: `WhisperEars` (Whisper large-v3-turbo, MIT) and `MixedEars`, a router: English → Whisper, anything else → Maya Transcribe. `STT_BACKEND=mixed` on Modal.
+
+**Why:** asking Maya Transcribe for English changed nothing (same text, word for word): it still wrote "आई can book यू" and heard "Oak Street Plumbing" as "ओक stream swimming". Whisper got 5/5 Kokoro clips word for word (Mac CPU, clean synthetic audio: real phone audio is harder).
+
+```
+US voice call ─► stt(audio, "English") ─► MixedEars ─┬─ English ─► Whisper large-v3-turbo
+Hindi call    ─► stt(audio, "Hindi")   ─►            └─ other   ─► Maya Transcribe
+```
+
+**Learn this**
+1. *Test the claim, not the parameter*: the API accepted `language="English"` without error, and it still didn't work. Only comparing real outputs showed it.
+2. *Fine-tuning narrows a model*: Maya Transcribe is excellent at Hindi/Hinglish because it was trained for it, and worse at plain English for the same reason.
+3. *Routers keep the rest simple*: the same pattern as the voices, so the server and app change by one argument.
+- Resources: "Robust Speech Recognition via Large-Scale Weak Supervision" (Radford et al., 2022, the Whisper paper): read the abstract and Figure 1.
+- Check yourself: an English call where the customer says one Hindi word. What will Whisper write?

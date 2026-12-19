@@ -117,6 +117,7 @@ class DuplexSession:
         self.settling: asyncio.Task[None] | None = None  # after a barge-in: waits for the turn, then trims history
         self.carry: str | None = None  # half a sentence taken back: joined to the customer's next words
         self.language = call.shipment["language"]
+        self.stt_language = "English" if call.english else "Hindi"  # a US voice: transcribe English only
         self.chat = call.case is not None and call.case.kind == "chat"
         if self.chat:
             acks = CHAT_ACK_EN if call.english else CHAT_ACK
@@ -211,7 +212,7 @@ class DuplexSession:
             if len(audio) / 2 / 16_000 < LIVE_MIN_S:
                 continue
             try:
-                text = ((await self.speech.stt(audio)).get("text") or "").strip()
+                text = ((await self.speech.stt(audio, self.stt_language)).get("text") or "").strip()
             except Exception:  # noqa: BLE001 - live words are a nicety; the real transcript still comes
                 continue
             if text and utterance == self.utterance and self.endpointer.speaking:
@@ -224,7 +225,7 @@ class DuplexSession:
 
     async def _timed_stt(self, audio: bytes) -> dict:
         t = time.perf_counter()
-        out = dict(await self.speech.stt(audio))
+        out = dict(await self.speech.stt(audio, self.stt_language))
         out["took_ms"] = ms_since(t)  # in the call log: is the GPU keeping up?
         return out
 
@@ -255,7 +256,7 @@ class DuplexSession:
                 )  # plays while we hear and think
             if audio is not None:
                 await self.set_state("hearing")
-                stt = await early_stt if early_stt else await self.speech.stt(audio)
+                stt = await early_stt if early_stt else await self.speech.stt(audio, self.stt_language)
                 timings["early_stt"] = early_stt is not None
                 if "took_ms" in stt:
                     timings["early_stt_took_ms"] = stt["took_ms"]

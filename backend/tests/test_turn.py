@@ -97,7 +97,7 @@ def test_how_long_to_wait(text, verdict):
 def test_talking_on_before_the_answer_is_heard_makes_one_turn(client):
     # first half (ends "unsure") → the agent starts answering → they keep talking before a word is heard
     class ByLength(LongVoiceSpeech):  # short clip = first half, long clip = second half
-        async def stt(self, pcm16k: bytes) -> dict:
+        async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict:
             return {"text": "hello आप कौन" if len(pcm16k) < 32_000 * 1.2 else "कहाँ से बोल रहे हैं", "ms": 5.0}
 
     class SlowBrain(KeywordBrain):  # a real model takes ~1 s: the customer goes on talking meanwhile

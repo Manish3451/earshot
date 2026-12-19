@@ -75,7 +75,7 @@ class FakeSpeech:
         self.heard = list(heard)
         self.spoken: list[str] = []
 
-    async def stt(self, pcm16k: bytes) -> dict:
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict:
         return {"text": self.heard.pop(0) if self.heard else "", "ms": 5.0}
 
     async def aclose(self) -> None:
@@ -377,7 +377,7 @@ def test_heard_counts_whole_sentences_then_a_share_of_the_cut_one():
 class CountingSpeech(FakeSpeech):
     """Every transcription says how much audio it got, so live words visibly grow."""
 
-    async def stt(self, pcm16k: bytes) -> dict:
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict:
         return {"text": f"{len(pcm16k) // 32_000 * 100} ms of words", "ms": 5.0}
 
 
@@ -442,3 +442,50 @@ def test_after_the_first_sentence_the_rest_is_voiced_in_one_piece():
     joined, alone, waited = asyncio.run(run())
     assert joined == ("तो सुनिए। आपका पार्सल आज नहीं आया। कल शाम भेज दें?", True)
     assert alone == ("अच्छा।", False) and waited < 0.05  # never opens a gap in the audio to wait for more
+
+
+# ---- transcription language follows the voice ---------------------------------------------------
+
+
+class LanguageSpeech(FakeSpeech):
+    """Remembers which language each transcription asked for."""
+
+    def __init__(self, heard: list[str]):
+        super().__init__(heard)
+        self.languages: list[str] = []
+
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict:
+        self.languages.append(language)
+        return await super().stt(pcm16k, language)
+
+
+@pytest.mark.parametrize("voice,expected", [("us_female", "English"), ("us_male", "English"), ("female", "Hindi")])
+def test_a_us_voice_call_is_transcribed_in_english_only(client, voice, expected):
+    speech = LanguageSpeech(["yes, tomorrow evening works"])
+    app.state.speech = speech
+    with client.websocket_connect("/ws/duplex") as ws:
+        ws.send_json({"type": "start", "awb": "AWB1001", "voice": voice})
+        read_until(ws, "listening")
+        ws.send_bytes(quiet(200) + tone(800) + quiet(900))
+        read_until_type(ws, "transcript")
+    assert speech.languages and set(speech.languages) == {expected}
+
+
+def test_the_speech_client_sends_the_language_to_the_service():
+    import asyncio
+
+    import httpx
+
+    from app.duplex.speech_client import SpeechClient
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json={"text": "hello", "ms": 1.0})
+
+    client = SpeechClient("http://speech")
+    client.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    asyncio.run(client.stt(b"\x00\x00" * 160, "English"))
+    asyncio.run(client.stt(b"\x00\x00" * 160))
+    assert seen == [{"style": "mixed", "language": "English"}, {"style": "mixed", "language": "Hindi"}]

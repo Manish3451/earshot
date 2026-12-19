@@ -28,11 +28,12 @@ __all__ = ["Brain", "Ears", "Speech", "Voice"]
 
 
 class Ears(Protocol):
-    async def stt(self, pcm16k: bytes) -> dict[str, Any]:
-        """Raw 16-bit mono PCM at 16 kHz (a live call) → {"text", "ms", ...}."""
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict[str, Any]:
+        """Raw 16-bit mono PCM at 16 kHz (a live call) → {"text", "ms", ...}. language: "Hindi" (Hindi + English
+        mixed, the default) or "English" (US voices: English only, no Devanagari)."""
         ...
 
-    async def stt_file(self, audio: bytes) -> dict[str, Any]:
+    async def stt_file(self, audio: bytes, language: str = "Hindi") -> dict[str, Any]:
         """A whole audio file (WAV from the browser's push-to-talk) → {"text", "ms", ...}."""
         ...
 

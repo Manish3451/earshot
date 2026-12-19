@@ -39,7 +39,12 @@ IDLE_SECONDS = int(os.environ.get("EARSHOT_IDLE_S", "600"))
 
 MAYA2_REPO = "https://github.com/MayaResearch/maya2-native"
 MAYA2_COMMIT = "c6b376868e268551d065c4206193e96257bef4a1"  # pinned: a later change upstream cannot break a build
-MODELS = ("maya-research/maya-transcribe", "maya-research/maya2-native", "hexgrad/Kokoro-82M")
+MODELS = (
+    "maya-research/maya-transcribe",
+    "maya-research/maya2-native",
+    "hexgrad/Kokoro-82M",
+    "openai/whisper-large-v3-turbo",
+)
 SPACY_EN = (  # Kokoro's English pronunciation step needs this small spaCy model; installed at build, not at first call
     "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 )
@@ -70,6 +75,7 @@ image = (
     .env(
         {
             "HF_HOME": HF,
+            "STT_BACKEND": "mixed",  # Maya Transcribe for Hindi calls, Whisper large-v3-turbo for US/UK English calls
             "TTS_BACKEND": "mixed",  # Maya 2 for Hindi voices, Kokoro-82M for US/UK English (speech/tts.py)
             "KOKORO_DEVICE": "cuda",
             "MAYA2_URL": f"http://127.0.0.1:{MAYA2_PORT}",
@@ -135,7 +141,7 @@ class Speech:
         from speech.stt import make_ears
         from speech.tts import make_voice
 
-        speech_app.state.stt = make_ears()  # loads (and warms up) while Maya 2 loads in the other process
+        speech_app.state.stt = make_ears()  # Maya Transcribe + Whisper, loaded (and warmed) while Maya 2 loads
         print(f"cold start: Maya Transcribe ready at {self.since()} s")
         voice = make_voice()
         if hasattr(voice, "warm"):

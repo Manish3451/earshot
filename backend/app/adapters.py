@@ -30,11 +30,11 @@ class MixedSpeech:
     def __init__(self, ears: Speech, voice: Speech):
         self.ears, self.voice = ears, voice
 
-    async def stt(self, pcm16k: bytes) -> dict[str, Any]:
-        return await self.ears.stt(pcm16k)
+    async def stt(self, pcm16k: bytes, language: str = "Hindi") -> dict[str, Any]:
+        return await self.ears.stt(pcm16k, language)
 
-    async def stt_file(self, audio: bytes) -> dict[str, Any]:
-        return await self.ears.stt_file(audio)
+    async def stt_file(self, audio: bytes, language: str = "Hindi") -> dict[str, Any]:
+        return await self.ears.stt_file(audio, language)
 
     def tts(self, text: str, language: str, voice: str | None = None) -> AsyncIterator[bytes]:
         return self.voice.tts(text, language, voice)

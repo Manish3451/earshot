@@ -58,7 +58,7 @@ def test_an_unknown_adapter_name_fails_loudly_at_startup(monkeypatch):
     monkeypatch.setenv("TTS_BACKEND", "mayaa")  # a typo must not silently fall back to another voice
     with pytest.raises(ValueError, match="maya2"):
         make_voice()
-    monkeypatch.setenv("STT_BACKEND", "whisper")
+    monkeypatch.setenv("STT_BACKEND", "whisperr")  # a typo
     with pytest.raises(ValueError, match="maya"):
         make_ears()
 
@@ -251,3 +251,24 @@ def test_a_typo_in_turn_backend_fails_loudly(monkeypatch):
     monkeypatch.setenv("TURN_BACKEND", "smrt")
     with pytest.raises(ValueError):
         make_turn()
+
+
+def test_mixed_ears_send_english_to_the_english_model_and_the_rest_to_maya():
+    from speech.stt import MixedEars
+
+    mixed = MixedEars(FakeEars("मैं ठीक हूँ"), FakeEars("I'm fine"))
+    quiet = np.zeros(STT_RATE, dtype=np.float32)
+    assert mixed.transcribe(quiet, "mixed", "English").text == "I'm fine"
+    assert mixed.transcribe(quiet, "mixed", "en").text == "I'm fine"
+    assert mixed.transcribe(quiet, "mixed", "Hindi").text == "मैं ठीक हूँ"
+    assert mixed.transcribe(quiet).text == "मैं ठीक हूँ"  # no language: Hindi, as before
+
+
+def test_the_stt_endpoint_passes_the_language_to_the_model(service):
+    from speech.stt import MixedEars
+
+    service.app.state.stt = MixedEars(FakeEars("हाँ जी"), FakeEars("yes please"))
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(16_000, dtype=np.float32), 16_000, format="WAV")
+    assert service.post("/stt", params={"language": "English"}, content=buf.getvalue()).json()["text"] == "yes please"
+    assert service.post("/stt", content=buf.getvalue()).json()["text"] == "हाँ जी"
