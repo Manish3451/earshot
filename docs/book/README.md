@@ -86,3 +86,5 @@ Each chapter: about 45–60 minutes. Read it with the code open beside it.
 | D | 13–17 | You can explain the browser and production, and do a mock interview |
 
 After each part: a short mock interview with me on that part.
+
+After the matching chapters, write the blog post for them: the plan is in [../blog/README.md](../blog/README.md).
