@@ -11,8 +11,9 @@ crossed the ocean twice more (hearing, then speaking): about 2.3 s of the 4.4 s 
 Deploy (from the repo root):
     cd frontend && npm run build && cd ..        # the UI is served from frontend/dist
     ~/.local/bin/modal deploy modal_app.py
-Secrets live in the Modal secret "earshot-app" (LLM_API_KEY, SPEECH_TOKEN, SUPABASE_SECRET_KEY, ACCESS_CODE),
-never in this file. With SUPABASE_SECRET_KEY set, the Google login replaces the passcode.
+Secrets live in the Modal secrets "earshot-app" (LLM_API_KEY, SPEECH_TOKEN, SUPABASE_SECRET_KEY, ACCESS_CODE)
+and "continuity-handoff" (HANDOFF_SECRET, shared with Continuity), never in this file.
+With SUPABASE_SECRET_KEY set, the Google login replaces the passcode.
 """
 
 from __future__ import annotations
@@ -53,6 +54,8 @@ image = (
             "SUPABASE_URL": "https://ivjsidifuakmjybeewnv.supabase.co",
             "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7btE7J9qgXrgXPVT3pSqVQ_T9_1zhku",
             "DAILY_CALL_LIMIT": "20",
+            # Continuity handoff (07-continuity/docs/EARSHOT_HANDOFF.md); HANDOFF_SECRET is in "continuity-handoff".
+            "CONTINUITY_URL": "https://manishmandal192--continuity.us-east.modal.run",
             "PYTHONUNBUFFERED": "1",
         }
     )
@@ -65,7 +68,7 @@ image = (
 
 @app.function(
     image=image,
-    secrets=[modal.Secret.from_name("earshot-app")],
+    secrets=[modal.Secret.from_name("earshot-app"), modal.Secret.from_name("continuity-handoff")],
     volumes={"/data": data},
     cpu=1.0,
     memory=1024,
