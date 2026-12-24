@@ -402,3 +402,34 @@ def test_a_clear_yes_still_counts(client, posted, said):
         ws.send_json({"type": "say", "text": said})
         final, snap = agent_turn(ws)
     assert snap["confirmations"][-1]["type"] == "DETENTION_ACCEPTED"
+
+
+# ---- the voices Continuity can pick (2026-12-24) -------------------------------------------------
+
+
+@pytest.mark.parametrize("voice", ["us_female", "us_male", "us_female_2", "us_male_2", "uk_female", "uk_male"])
+def test_every_english_voice_can_run_a_freight_call(client, voice):
+    from app.rescue.agent import SPEAKERS
+
+    JOBS.create(job())
+    call = RescueCall(fresh_dms(), "J3f9a1c2b7e4d", KeywordBrain(), case=CASES["freight_followup"], voice=voice)
+    assert call.voice == voice and call.english  # an English voice stays as picked
+    assert SPEAKERS[voice].startswith(("af_", "am_", "bf_", "bm_"))  # a Kokoro voice the speech service allows
+
+
+def test_each_english_voice_gets_its_own_persona_name():
+    from app.rescue.agent import voiced
+
+    text = "You are Ava, a relaxed, warm woman"
+    assert voiced(text, "us_female") == text
+    assert voiced(text, "us_male") == "You are Michael, a relaxed, warm man"
+    assert voiced(text, "us_female_2") == "You are Bella, a relaxed, warm woman"
+    assert voiced(text, "us_male_2") == "You are Ryan, a relaxed, warm man"
+    assert voiced(text, "uk_female") == "You are Emma, a relaxed, warm woman"
+    assert voiced(text, "uk_male") == "You are George, a relaxed, warm man"
+
+
+def test_a_hindi_voice_on_a_freight_call_becomes_its_us_twin(client):
+    JOBS.create(job())
+    call = RescueCall(fresh_dms(), "J3f9a1c2b7e4d", KeywordBrain(), case=CASES["freight_followup"], voice="male")
+    assert call.voice == "us_male"

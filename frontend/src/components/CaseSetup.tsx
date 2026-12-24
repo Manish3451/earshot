@@ -8,7 +8,7 @@ import { useHandoffJob } from "../lib/handoff";
 import type { CaseInfo } from "../lib/useLiveCall";
 
 export type CaseRow = CaseInfo & { tools: string[]; records: { ref: string; name: string; line: string }[] };
-export type Voice = "female" | "male" | "us_female" | "us_male";
+export type Voice = "female" | "male" | "us_female" | "us_male" | "us_female_2" | "us_male_2" | "uk_female" | "uk_male";
 export type StartMsg = { awb: string; case: string; model?: string; voice?: Voice; instructions?: string; tools?: string[] };
 // Who speaks. Maya 2: Hindi + English (the server writes the Hindi forms to match). Kokoro-82M: American English,
 // and the whole call switches to English (backend/app/rescue/agent.py, ENGLISH_VOICES).
@@ -17,6 +17,10 @@ export const VOICES: { id: Voice; label: string; persona: string; model: string 
   { id: "male", label: "Male · Hindi + English", persona: "Kabir", model: "Maya 2 · Abhay" },
   { id: "us_female", label: "Female · US English", persona: "Ava", model: "Kokoro · Heart" },
   { id: "us_male", label: "Male · US English", persona: "Michael", model: "Kokoro · Michael" },
+  { id: "us_female_2", label: "Female · US English", persona: "Bella", model: "Kokoro · Bella" },
+  { id: "us_male_2", label: "Male · US English", persona: "Ryan", model: "Kokoro · Fenrir" },
+  { id: "uk_female", label: "Female · UK English", persona: "Emma", model: "Kokoro · Emma" },
+  { id: "uk_male", label: "Male · UK English", persona: "George", model: "Kokoro · George" },
 ];
 export type ModelRow = { id: string; label: string; price: string; tested: boolean };
 

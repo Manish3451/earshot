@@ -54,10 +54,22 @@ GREETING = {
 # The voice the caller picks: Maya 2's two "natural conversational" Hindi + English speakers. The written text follows
 # it: a male voice saying "बोल रही हूँ" sounds wrong at once. Prompts and fixed lines are written feminine, then
 # MASCULINE swaps the forms (and the free talk persona's name) for a male voice: one table, tested.
-SPEAKERS = {"female": "Nivedita", "male": "Abhay", "us_female": "af_heart", "us_male": "am_michael"}
-# US voices (Kokoro-82M, speech/tts.py): the whole call switches to American English, with an American persona.
-ENGLISH_VOICES = {"us_female", "us_male"}
-MALE_VOICES = {"male", "us_male"}
+SPEAKERS = {
+    "female": "Nivedita",
+    "male": "Abhay",
+    "us_female": "af_heart",
+    "us_male": "am_michael",
+    "us_female_2": "af_bella",
+    "us_male_2": "am_fenrir",
+    "uk_female": "bf_emma",
+    "uk_male": "bm_george",
+}
+# English voices (Kokoro-82M, speech/tts.py KOKORO_VOICES): the whole call switches to English, with a persona
+# named after the voice. UK voices speak the same English text in a British accent.
+ENGLISH_VOICES = {"us_female", "us_male", "us_female_2", "us_male_2", "uk_female", "uk_male"}
+MALE_VOICES = {"male", "us_male", "us_male_2", "uk_male"}
+PERSONA = {"us_female": "Ava", "us_male": "Michael", "us_female_2": "Bella", "us_male_2": "Ryan",
+           "uk_female": "Emma", "uk_male": "George"}
 MASCULINE = [
     (
         "Meera (मीरा), a relaxed, warm woman in her late twenties",
@@ -84,11 +96,13 @@ US_MASCULINE = [("Ava", "Michael"), ("a relaxed, warm woman", "a relaxed, warm m
 
 
 def voiced(text: str, voice: str) -> str:
-    """The text as a speaker of this voice says it: unchanged for a female voice, masculine forms for a male one."""
-    if voice not in MALE_VOICES:
-        return text
-    for fem, masc in US_MASCULINE if voice in ENGLISH_VOICES else MASCULINE:
-        text = text.replace(fem, masc)
+    """The text as a speaker of this voice says it: masculine forms for a male voice, and an English voice's
+    persona name ("Ava" in the written prompts) becomes the name that fits the voice (Bella, Emma, ...)."""
+    if voice in MALE_VOICES:
+        for fem, masc in US_MASCULINE if voice in ENGLISH_VOICES else MASCULINE:
+            text = text.replace(fem, masc)
+    if voice in ENGLISH_VOICES:
+        text = text.replace(US_MASCULINE[0][1] if voice in MALE_VOICES else "Ava", PERSONA[voice])
     return text
 
 

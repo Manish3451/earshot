@@ -19,8 +19,11 @@ def call(ref: str, voice: str, case: str | None = None) -> RescueCall:
     return RescueCall(DMS(conn), ref, KeywordBrain(), case=case_for(case, ref) if case else None, voice=voice)
 
 
-def test_four_speakers_and_nothing_else():
-    assert SPEAKERS == {"female": "Nivedita", "male": "Abhay", "us_female": "af_heart", "us_male": "am_michael"}
+def test_eight_speakers_and_nothing_else():
+    assert SPEAKERS == {
+        "female": "Nivedita", "male": "Abhay", "us_female": "af_heart", "us_male": "am_michael",
+        "us_female_2": "af_bella", "us_male_2": "am_fenrir", "uk_female": "bf_emma", "uk_male": "bm_george",
+    }
     with pytest.raises(ValueError):
         call("AWB1001", "robot")
 
