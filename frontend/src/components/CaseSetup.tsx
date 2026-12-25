@@ -34,19 +34,19 @@ const EXAMPLE: Record<string, string> = {
   freight_followup: "If they push back on the amount, ask how many hours they were at the receiver before anything else.",
 };
 const TOOL_LABEL: Record<string, string> = {
-  get_slots: "look up slots",
-  reschedule: "rebook",
-  update_address: "fix address",
-  mark_refused: "record refusal",
-  notify_driver: "note to driver",
-  confirm_cod: "confirm cash",
-  send_payment_link: "payment link",
-  get_doctor_slots: "look up doctor hours",
-  record_confirmation: "record confirmation",
-  schedule_callback: "schedule callback",
-  confirm_appointment: "confirm",
-  move_appointment: "move",
-  cancel_appointment: "cancel",
+  get_slots: "Look up slots",
+  reschedule: "Rebook",
+  update_address: "Fix address",
+  mark_refused: "Record refusal",
+  notify_driver: "Note to driver",
+  confirm_cod: "Confirm cash",
+  send_payment_link: "Payment link",
+  get_doctor_slots: "Look up doctor hours",
+  record_confirmation: "Record confirmation",
+  schedule_callback: "Schedule callback",
+  confirm_appointment: "Confirm",
+  move_appointment: "Move",
+  cancel_appointment: "Cancel",
 };
 
 export function useCaseSetup() {
@@ -104,15 +104,15 @@ export function useCaseSetup() {
 
 type Setup = ReturnType<typeof useCaseSetup>;
 
-// The live call's setup page ("B relaxed"): the case as a list of options, then customer and brain, then
+// The live call's setup page: the case as a list of options, then customer and brain, then
 // the optional instructions, always open. The text call keeps the compact SetupBar below.
 const SHORT: Record<string, string> = {
-  failed_delivery: "rebook · address · refusal",
-  cod_confirm: "cash or payment link",
-  address_fix: "address + landmark",
-  clinic_reminder: "confirm · move · cancel",
-  free_talk: "chat · news · Hindi or English",
-  freight_followup: "detention · POD · callback",
+  failed_delivery: "Rebook, address, refusal",
+  cod_confirm: "Cash or payment link",
+  address_fix: "Address and landmark",
+  clinic_reminder: "Confirm, move, cancel",
+  free_talk: "Chat, news, Hindi or English",
+  freight_followup: "Detention, POD, callback",
 };
 
 export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean }) {
@@ -121,22 +121,22 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
   return (
     <div className="flex flex-col gap-7">
       <fieldset className="flex flex-col gap-2" disabled={disabled}>
-        <legend className="mb-3 text-sm font-medium text-ink-2">What is the call about?</legend>
+        <legend className="mb-3 font-medium">What is the call about?</legend>
         {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
           <label
             key={x.id}
-            className={`field-lg flex cursor-pointer items-center gap-3.5 ${x.id === caseId ? "border-accent shadow-[inset_0_0_0_0.5px_var(--color-accent)]" : "hover:border-muted"}`}
+            className="field-lg choice"
           >
-            <input type="radio" name="call-case" className="h-4.5 w-4.5 accent-accent" checked={x.id === caseId} onChange={() => chooseCase(x.id)} />
+            <input type="radio" name="call-case" checked={x.id === caseId} onChange={() => chooseCase(x.id)} />
             <span className="flex-1">{x.title}</span>
-            <span className="text-[13px] text-muted">{SHORT[x.id] ?? ""}</span>
+            <span className="text-right text-[13px] text-muted max-sm:hidden">{SHORT[x.id] ?? ""}</span>
           </label>
         ))}
       </fieldset>
       <div className="grid gap-3.5 sm:grid-cols-2">
         {picked?.kind !== "chat" && (
         <div className="flex min-w-0 flex-col gap-2">
-          <label htmlFor="call-awb" className="text-sm font-medium text-ink-2">
+          <label htmlFor="call-awb" className="font-medium">
             Customer
           </label>
           <select id="call-awb" className="field-lg" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
@@ -149,7 +149,7 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
         </div>
         )}
         <div className={`flex min-w-0 flex-col gap-2 ${picked?.kind === "chat" ? "sm:col-span-2" : ""}`}>
-          <label htmlFor="call-model" className="text-sm font-medium text-ink-2">
+          <label htmlFor="call-model" className="font-medium">
             Brain
           </label>
           <select id="call-model" className="field-lg" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
@@ -159,21 +159,21 @@ export function SetupForm({ setup, disabled }: { setup: Setup; disabled: boolean
               </option>
             ))}
           </select>
-          {m && <span className="text-xs text-muted">{m.id === "keyword" ? "free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? " · tested" : " · not tested on our calls yet"}`}</span>}
+          {m && <span className="text-[13px] text-muted">{m.id === "keyword" ? "Free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? " · tested" : " · not tested on our calls yet"}`}</span>}
         </div>
       </div>
       {picked?.kind === "chat" && model === "keyword" && (
-        <p className="-mt-3 text-sm text-accent-2-ink">Free talk needs an AI brain: the keyword rules only know fixed sentences. Pick a model above.</p>
+        <p className="-mt-3 text-error">Free talk needs an AI brain: the keyword rules only know fixed sentences. Pick a model above.</p>
       )}
       <fieldset className="flex flex-col gap-2" disabled={disabled}>
-        <legend className="mb-2 text-sm font-medium text-ink-2">Voice</legend>
+        <legend className="mb-2 font-medium">Voice</legend>
         <div className="grid gap-3.5 sm:grid-cols-2">
           {VOICES.map((v) => (
             <label
               key={v.id}
-              className={`field-lg flex cursor-pointer items-center gap-3.5 ${v.id === voice ? "border-accent shadow-[inset_0_0_0_0.5px_var(--color-accent)]" : "hover:border-muted"}`}
+              className="field-lg choice"
             >
-              <input type="radio" name="call-voice" className="h-4.5 w-4.5 accent-accent" checked={v.id === voice} onChange={() => setVoice(v.id)} />
+              <input type="radio" name="call-voice" checked={v.id === voice} onChange={() => setVoice(v.id)} />
               <span className="flex-1">{v.label}</span>
               {picked?.kind === "chat" && <span className="text-[13px] text-muted">{v.persona}</span>}
             </label>
@@ -193,7 +193,7 @@ export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean 
     <div className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <SetupField label="Case" htmlFor="call-case">
-          <select id="call-case" className="field min-h-11 w-full" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={disabled}>
+          <select id="call-case" className="field" value={caseId} onChange={(e) => chooseCase(e.target.value)} disabled={disabled}>
             {(cases.length ? cases : [{ id: "failed_delivery", title: "Failed delivery" }]).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
@@ -202,7 +202,7 @@ export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean 
           </select>
         </SetupField>
         <SetupField label="Customer" htmlFor="call-awb">
-          <select id="call-awb" className="field min-h-11 w-full" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
+          <select id="call-awb" className="field" value={ref} onChange={(e) => setRef(e.target.value)} disabled={disabled}>
             {(picked?.records ?? [{ ref: "AWB1001", name: "Rahul Verma", line: "" }]).map((r) => (
               <option key={r.ref} value={r.ref}>
                 {r.name} · {r.ref}
@@ -210,8 +210,8 @@ export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean 
             ))}
           </select>
         </SetupField>
-        <SetupField label="Model" htmlFor="call-model" note={m ? (m.id === "keyword" ? "free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? "" : " · not tested on our calls yet"}`) : undefined}>
-          <select id="call-model" className="field min-h-11 w-full" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
+        <SetupField label="Model" htmlFor="call-model" note={m ? (m.id === "keyword" ? "Free · fixed sentences, no AI" : `${m.price} per M tokens${m.tested ? "" : " · not tested on our calls yet"}`) : undefined}>
+          <select id="call-model" className="field" value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled}>
             {(models.length ? models : [{ id: "keyword", label: "Keyword rules (free, no AI)" }]).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
@@ -228,11 +228,11 @@ export function SetupBar({ setup, disabled }: { setup: Setup; disabled: boolean 
 function SetupField({ label, htmlFor, note, children }: { label: string; htmlFor: string; note?: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={htmlFor} className="text-xs font-medium uppercase tracking-[0.08em] text-muted">
+      <label htmlFor={htmlFor} className="text-[13px] text-muted">
         {label}
       </label>
       {children}
-      {note && <span className="truncate text-xs text-muted">{note}</span>}
+      {note && <span className="truncate text-[13px] text-muted">{note}</span>}
     </div>
   );
 }
@@ -242,33 +242,33 @@ function Instructions({ setup, disabled, plain }: { setup: Setup; disabled: bool
   const on = instructions.trim().length > 0;
   const body = (
       <div className={`flex flex-col gap-3 ${plain ? "" : "mt-3"}`}>
-        <label className={plain ? "text-sm font-medium text-ink-2" : "sr-only"} htmlFor="case-instructions">
+        <label className={plain ? "font-medium" : "sr-only"} htmlFor="case-instructions">
           Your instructions {plain && <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>}
         </label>
         <textarea
           id="case-instructions"
-          className={plain ? "field-lg min-h-26 resize-y text-[15px]" : "field min-h-28 w-full resize-y p-3 text-[15px] leading-normal"}
+          className={`${plain ? "field-lg" : "field"} min-h-28 resize-y`}
           maxLength={MAX}
           value={instructions}
           disabled={disabled}
           placeholder={`For example: ${EXAMPLE[caseId] ?? EXAMPLE.failed_delivery}`}
           onChange={(e) => setInstructions(e.target.value)}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <div className="flex flex-wrap items-start justify-between gap-2 text-[13px] text-muted">
           <span>
             {picked?.kind === "chat"
               ? "Always on top: news only from a live search, never invented; no medical, legal or money advice."
               : "Always on top: check who answered, never promise before a tool says yes, never invent, hand over when unsure."}
           </span>
-          <span className="font-mono">
+          <span>
             {instructions.length}/{MAX}
           </span>
         </div>
         {on && (
           <fieldset className="flex flex-wrap gap-x-4 gap-y-2" disabled={disabled}>
-            <legend className="mb-1.5 text-xs text-muted">The agent may use (untick to take a tool away; it can always end the call or hand over):</legend>
+            <legend className="mb-1.5 text-[13px] text-muted">The agent may use (untick to take a tool away; it can always end the call or hand over):</legend>
             {(picked?.tools ?? []).map((t) => (
-              <label key={t} className="flex min-h-9 items-center gap-2 text-sm text-ink-2">
+              <label key={t} className="flex min-h-9 items-center gap-2">
                 <input type="checkbox" checked={!off.includes(t)} onChange={() => toggleTool(t)} />
                 {TOOL_LABEL[t] ?? t}
               </label>
@@ -276,14 +276,14 @@ function Instructions({ setup, disabled, plain }: { setup: Setup; disabled: bool
           </fieldset>
         )}
         {on && keywordBrain && (
-          <p className="text-sm text-accent-2-ink">The keyword rules cannot read instructions: they follow the case's own script. Pick an AI model above.</p>
+          <p className="text-error">The keyword rules cannot read instructions: they follow the case's own script. Pick an AI model above.</p>
         )}
       </div>
   );
   if (plain) return body;
   return (
-    <details className="rounded-[12px] border border-rule bg-paper p-4" open={on || undefined}>
-      <summary className="cursor-pointer text-sm font-medium text-ink">
+    <details className="border-t border-rule pt-4" open={on || undefined}>
+      <summary className="cursor-pointer font-medium">
         Your instructions <span className="font-normal text-muted">(optional: replaces the case's built-in steps)</span>
       </summary>
       {body}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Empty, ErrorState, Field, Figure, Panel, pct, Tag } from "../components/ui";
+import { Button, Empty, ErrorState, Field, Figure, Panel, pct } from "../components/ui";
 import { SetupBar, useCaseSetup } from "../components/CaseSetup";
 import { HandoffBanner } from "../components/HandoffBanner";
 import { type Confirmation, confirmationLabel } from "../lib/handoff";
@@ -253,37 +253,27 @@ export default function Rescue() {
   const inCall = stage !== null && !done;
   const lastAgent = [...lines].reverse().find((l) => l.who === "agent") as { turn: AgentTurn } | undefined;
 
+  const cap = (x: string) => x.charAt(0) + x.slice(1).toLowerCase().replace(/_/g, " "); // "FAILED_ATTEMPT" ─► "Failed attempt"
+  const dash = <span className="text-muted">-</span>;
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <Panel grid className="self-start">
-          <h1 className="text-[clamp(1.75rem,3vw,2.5rem)]">text call</h1>
-          <p className="mt-2 max-w-[56ch] text-sm text-ink-2">
-            Pick a case and a record. The agent calls; you play the customer by typing (or talking). Every tool it uses, and every change to the records, shows up as it happens.
-          </p>
-          {brain && (
-            <p className="mt-3 text-sm">
-              {brain.simulated ? <Tag tone="warn">{brain.name}: fixed rules, no AI</Tag> : <Tag tone="neutral">agent model {brain.name}</Tag>}
-            </p>
-          )}
-          <div className="mt-4 flex flex-col gap-3">
-            <HandoffBanner job={setup.handoff.job} error={setup.handoff.error} confirmations={setup.caseId === "freight_followup" ? dms?.confirmations : undefined} />
-            <SetupBar setup={setup} disabled={inCall} />
-          </div>
-          <div className="mt-4 flex flex-wrap items-end gap-3">
+    <div className="flex flex-col gap-10">
+      <header className="max-w-[62ch]">
+        <h1>Text call</h1>
+        <p className="mt-1 text-muted">
+          Pick a case and a record. The agent calls; you play the customer by typing (or talking). Every tool it uses, and every change to the records, shows up as it happens.
+        </p>
+      </header>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <section aria-label="Text call" className="well flex min-w-0 flex-col gap-6 p-5 md:p-7">
+          <HandoffBanner job={setup.handoff.job} error={setup.handoff.error} confirmations={setup.caseId === "freight_followup" ? dms?.confirmations : undefined} />
+          <SetupBar setup={setup} disabled={inCall} />
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
             <Button onClick={startCall} disabled={status !== "open" || waiting}>
-              {stage ? "call again" : "call customer"}
+              {stage ? "Call again" : "Call customer"}
             </Button>
-            <label className="flex min-h-10 items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={sound} disabled={!canSpeak()} onChange={(e) => setSound(e.target.checked)} />
-              speak aloud
-            </label>
-            <label className="flex min-h-10 items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
-              hands-free (mic opens when the agent stops)
-            </label>
-            <Field label="hearing (speech to text)" htmlFor="ears">
-              <select id="ears" className="field w-64" value={ears} onChange={(e) => setEars(e.target.value as Ears)}>
+            <Field label="Hearing (speech to text)" htmlFor="ears">
+              <select id="ears" className="field w-64 max-w-full" value={ears} onChange={(e) => setEars(e.target.value as Ears)}>
                 <option value="maya" disabled={!mayaUp}>
                   Maya Transcribe (our server){mayaUp === false ? ": not running" : ""}
                 </option>
@@ -291,59 +281,75 @@ export default function Rescue() {
               </select>
             </Field>
           </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <label className="flex min-h-9 items-center gap-2.5">
+              <input type="checkbox" checked={sound} disabled={!canSpeak()} onChange={(e) => setSound(e.target.checked)} />
+              Speak aloud
+            </label>
+            <label className="flex min-h-9 items-center gap-2.5">
+              <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
+              Hands-free <span className="text-muted">(the mic opens when the agent stops)</span>
+            </label>
+          </div>
+          {brain && <p className="text-[13px] text-muted">{brain.simulated ? `${brain.name.charAt(0).toUpperCase() + brain.name.slice(1)}: fixed rules, no AI` : `Agent model: ${brain.name}`}</p>}
 
-          <ol className="mt-5 space-y-3" aria-label="conversation" aria-live="polite">
-            {lines.length === 0 && (
-              <Empty title="no call yet">
-                Try AWB1001 and say: <span className="readout">"Haan, main Rahul"</span>, then <span className="readout">"Kal shaam ko bhej do"</span>.
-              </Empty>
-            )}
-            {lines.map((l, i) =>
-              l.who === "customer" ? (
-                <li key={i} className="ml-auto max-w-[85%] rounded-[10px] border border-rule-2 bg-paper px-3 py-2 text-sm text-ink">
-                  <span className="mb-1 block text-xs text-muted">customer</span>
-                  {l.text}
-                  {l.heard && (
-                    <span className="readout mt-1 block text-xs text-muted">
-                      heard by {l.heard.by === "maya" ? "Maya Transcribe" : "Chrome"}
-                      {l.heard.afterSpeechMs !== undefined && ` · text ${Math.round(l.heard.afterSpeechMs)} ms after you stopped (model ${Math.round(l.heard.modelMs ?? 0)} ms)`}
-                    </span>
-                  )}
+          <div className="border-t border-rule pt-5">
+            <ol className="flex flex-col gap-4" aria-label="Conversation" aria-live="polite">
+              {lines.length === 0 && (
+                <li>
+                  <Empty title="No call yet">
+                    Try AWB1001 and say “Haan, main Rahul”, then “Kal shaam ko bhej do”.
+                  </Empty>
                 </li>
-              ) : (
-                <li key={i} className="max-w-[92%] rounded-[10px] border border-rule bg-paper-3 px-3 py-2 text-sm">
-                  <span className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                    agent <Tag tone="neutral">{l.turn.stage.toLowerCase()}</Tag>
-                    <span className="readout">
-                      {Math.round(l.turn.total_ms)} ms · {l.turn.llm_calls} {l.turn.llm_calls === 1 ? "step" : "steps"}
+              )}
+              {lines.map((l, i) =>
+                l.who === "customer" ? (
+                  <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 max-sm:grid-cols-[60px_minmax(0,1fr)] max-sm:gap-3">
+                    <span className="text-muted">Customer</span>
+                    <span className="hi min-w-0">
+                      {l.text}
+                      {l.heard && (
+                        <span className="readout block">
+                          Heard by {l.heard.by === "maya" ? "Maya Transcribe" : "Chrome"}
+                          {l.heard.afterSpeechMs !== undefined && ` · text ${Math.round(l.heard.afterSpeechMs)} ms after you stopped (model ${Math.round(l.heard.modelMs ?? 0)} ms)`}
+                        </span>
+                      )}
                     </span>
-                  </span>
-                  {l.turn.tools.length > 0 && (
-                    <ul className="mb-2 space-y-1">
-                      {l.turn.tools.map((t, j) => (
-                        <li key={j} className="readout text-xs">
-                          <span className={t.result.ok ? "text-success" : "text-error"}>{t.result.ok ? "ok " : "no "}</span>
-                          {t.name}({Object.values(t.args).map(String).join(", ").slice(0, 60)})
-                          {!t.result.ok && <span className="text-muted"> · {t.result.error}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <span className="text-ink">{l.turn.say}</span>
-                </li>
-              ),
-            )}
-            {waiting && <li className="text-sm text-muted">agent is thinking</li>}
-          </ol>
+                  </li>
+                ) : (
+                  <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 max-sm:grid-cols-[60px_minmax(0,1fr)] max-sm:gap-3">
+                    <span className="text-muted">Agent</span>
+                    <span className="hi min-w-0">
+                      {l.turn.say}
+                      <span className="readout block">
+                        {cap(l.turn.stage)} · {Math.round(l.turn.total_ms)} ms · {l.turn.llm_calls} {l.turn.llm_calls === 1 ? "step" : "steps"}
+                      </span>
+                      {l.turn.tools.length > 0 && (
+                        <ul className="mt-1 flex flex-col gap-0.5">
+                          {l.turn.tools.map((t, j) => (
+                            <li key={j} className="readout break-words">
+                              <span className={t.result.ok ? "text-ink" : "text-error"}>{t.result.ok ? "Ok" : "No"}</span> {t.name}({Object.values(t.args).map(String).join(", ").slice(0, 60)})
+                              {!t.result.ok && <span> · {t.result.error}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </span>
+                  </li>
+                ),
+              )}
+              {waiting && <li className="text-muted">The agent is thinking…</li>}
+            </ol>
+          </div>
 
           {inCall && (
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col gap-3 border-t border-rule pt-5">
+              <div className="flex flex-wrap items-center gap-4">
                 <Button onClick={listen} disabled={listening || hearing || waiting || status !== "open"}>
-                  {listening ? "listening" : "speak"}
+                  {listening ? "Listening" : "Speak"}
                 </Button>
-                <span className="text-xs text-muted">
-                  {listening ? "your turn: speak now" : hearing ? "Maya is transcribing" : waiting ? "agent is thinking" : status === "open" ? "connected" : "reconnecting"}
+                <span className="text-[13px] text-muted">
+                  {listening ? "Your turn: speak now" : hearing ? "Maya is transcribing" : waiting ? "The agent is thinking" : status === "open" ? "Connected" : "Reconnecting"}
                 </span>
               </div>
               <form
@@ -355,112 +361,106 @@ export default function Rescue() {
                 }}
               >
                 <label htmlFor="reply" className="sr-only">
-                  reply as the customer
+                  Reply as the customer
                 </label>
-                <input id="reply" className="field" placeholder="or type as the customer" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} />
+                <input id="reply" className="field" placeholder="Or type as the customer" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} />
                 <Button type="submit" variant="secondary" disabled={waiting || !draft.trim()}>
-                  send
+                  Send
                 </Button>
               </form>
             </div>
           )}
           {done && (
-            <p className="mt-4 text-sm text-ink-2">
-              {stage === "ESCALATE" ? "Call handed to a human (see escalation on the right)." : "Call finished: the delivery system is updated."} Pick a parcel and press{" "}
-              <span className="readout">call again</span> for a new call.
+            <p className="text-ink-2">
+              {stage === "ESCALATE" ? "Call handed to a person (see the escalation on the right)." : "Call finished: the records are updated."} Pick a record and press Call again for a new call.
             </p>
           )}
-          {error && (
-            <div className="mt-3">
-              <ErrorState error={error} />
-            </div>
-          )}
-        </Panel>
+          {error && <ErrorState error={error} />}
+        </section>
 
-        <div className="min-w-0 space-y-5">
-          <Panel title="call stage">
-            <ol className="flex flex-wrap gap-1" aria-label="stages">
-              {STAGES.map((s) => {
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Call stage">
+            <ol aria-label="Stages">
+              {[...STAGES, "ESCALATE"].map((s) => {
                 const here = stage === s;
-                const passed = stage !== null && stage !== "ESCALATE" && STAGES.indexOf(s) < STAGES.indexOf(stage);
+                const passed = stage !== null && stage !== "ESCALATE" && s !== "ESCALATE" && STAGES.indexOf(s) < STAGES.indexOf(stage);
                 return (
-                  <li key={s} className={`readout rounded-full border px-2 py-0.5 text-xs ${here ? "border-accent text-accent" : passed ? "border-rule-2 text-ink-2" : "border-rule text-muted"}`}>
-                    {s.toLowerCase()}
+                  <li key={s} className={`flex items-start gap-3 border-b border-rule py-2 last:border-b-0 ${here || passed ? "text-ink" : "text-muted"}`}>
+                    <span aria-hidden="true" className={`mt-[9px] h-[7px] w-[7px] flex-none rounded-full border ${passed ? "border-ink bg-ink" : here ? "border-accent bg-accent" : "border-muted"}`} />
+                    {cap(s)}
+                    {here && <span className="sr-only"> (now)</span>}
                   </li>
                 );
               })}
-              <li className={`readout rounded-full border px-2 py-0.5 text-xs ${stage === "ESCALATE" ? "border-accent text-accent" : "border-rule text-muted"}`}>escalate</li>
             </ol>
             {lastAgent && (
-              <p className="readout mt-3 text-xs text-muted">
-                last turn: thinking {lastAgent.turn.think_ms.map((m) => Math.round(m)).join(" + ")} ms{lastAgent.turn.cost_usd ? ` · $${lastAgent.turn.cost_usd.toFixed(5)}` : ""}
+              <p className="readout mt-3">
+                Last turn: thinking {lastAgent.turn.think_ms.map((m) => Math.round(m)).join(" + ")} ms{lastAgent.turn.cost_usd ? ` · $${lastAgent.turn.cost_usd.toFixed(5)}` : ""}
               </p>
             )}
           </Panel>
 
-          <Panel title="records, live">
+          <Panel title="Records, live">
             {!dms ? (
-              <p className="text-sm text-muted">Starts when the call connects.</p>
+              <p className="text-muted">Starts when the call connects.</p>
             ) : (
-              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-                <dt className="text-muted">status</dt>
-                <dd>
-                  <Tag tone={dms.shipment.status === "RESCHEDULED" ? "good" : dms.shipment.status === "FAILED_ATTEMPT" ? "neutral" : "warn"}>{dms.shipment.status.toLowerCase()}</Tag>
-                </dd>
+              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+                <dt className="text-muted">Status</dt>
+                <dd>{cap(dms.shipment.status)}</dd>
                 {dms.outcome && (
                   <>
-                    <dt className="text-muted">outcome</dt>
+                    <dt className="text-muted">Outcome</dt>
                     <dd>
-                      <strong>{dms.outcome.title}</strong>: {dms.outcome.text}
+                      <span className="font-medium">{dms.outcome.title}</span>: {dms.outcome.text}
                     </dd>
                   </>
                 )}
-                <dt className="text-muted">{dms.shipment.doctor ? "appointment" : "slot"}</dt>
-                <dd className="readout">
+                <dt className="text-muted">{dms.shipment.doctor ? "Appointment" : "Slot"}</dt>
+                <dd>
                   {!dms.shipment.slot
-                    ? "-"
+                    ? dash
                     : dms.shipment.slot.hour !== undefined
                       ? `${dms.shipment.doctor}, ${dms.shipment.slot.day}, ${hr(dms.shipment.slot.hour)}`
                       : `${dms.shipment.slot.day}, ${hr(dms.shipment.slot.start_hr ?? 0)}–${hr(dms.shipment.slot.end_hr ?? 0)}`}
                 </dd>
                 {dms.shipment.address !== undefined && (
                   <>
-                    <dt className="text-muted">address</dt>
-                    <dd>{dms.shipment.address}</dd>
-                    <dt className="text-muted">landmark</dt>
-                    <dd>{dms.shipment.landmark ?? "-"}</dd>
+                    <dt className="text-muted">Address</dt>
+                    <dd className="break-words">{dms.shipment.address}</dd>
+                    <dt className="text-muted">Landmark</dt>
+                    <dd>{dms.shipment.landmark ?? dash}</dd>
                   </>
                 )}
                 {dms.shipment.cancel_reason && (
                   <>
-                    <dt className="text-muted">cancelled because</dt>
+                    <dt className="text-muted">Cancelled because</dt>
                     <dd>{dms.shipment.cancel_reason}</dd>
                   </>
                 )}
                 {dms.shipment.refusal_reason && (
                   <>
-                    <dt className="text-muted">refused because</dt>
+                    <dt className="text-muted">Refused because</dt>
                     <dd>{dms.shipment.refusal_reason}</dd>
                   </>
                 )}
                 {dms.confirmations && (
                   <>
-                    <dt className="text-muted">confirmations</dt>
+                    <dt className="text-muted">Confirmations</dt>
                     <dd>
                       {dms.confirmations.length
                         ? dms.confirmations.map((c, i) => (
                             <span key={i} className="block">
-                              <strong>{confirmationLabel(c)}</strong> <span className="text-muted">“{c.quote}”</span>
+                              {confirmationLabel(c)} <span className="text-muted">“{c.quote}”</span>
                             </span>
                           ))
-                        : "-"}
+                        : dash}
                     </dd>
                   </>
                 )}
-                <dt className="text-muted">driver notes</dt>
-                <dd>{dms.notes.length ? dms.notes.map((n, i) => <span key={i} className="block">{n.message}</span>) : "-"}</dd>
-                <dt className="text-muted">escalation</dt>
-                <dd>{dms.escalations.length ? dms.escalations.map((e, i) => <span key={i} className="block"><span className="readout">{e.reason}</span>: {e.summary}</span>) : "-"}</dd>
+                <dt className="text-muted">Driver notes</dt>
+                <dd>{dms.notes.length ? dms.notes.map((n, i) => <span key={i} className="block">{n.message}</span>) : dash}</dd>
+                <dt className="text-muted">Escalation</dt>
+                <dd>{dms.escalations.length ? dms.escalations.map((e, i) => <span key={i} className="block">{e.reason}: {e.summary}</span>) : dash}</dd>
               </dl>
             )}
           </Panel>
@@ -477,20 +477,19 @@ function Scorecard() {
     api<Saved[]>("/api/rescue/results").then(setSaved, () => setSaved([]));
   }, []);
   if (!saved?.length) return null;
-  const label = (s: Saved) => (s.customer === "llm" ? `LLM customers (${s.customer_model})` : s.script === "alt" ? "scripted, unseen wording" : "scripted, wording the rules were built on");
+  const name = (b: string) => (b.includes("/") ? b.split("/").pop()! : b.charAt(0).toUpperCase() + b.slice(1)); // a model id stays as is
+  const label = (s: Saved) => (s.customer === "llm" ? `LLM customers (${s.customer_model})` : s.script === "alt" ? "Scripted, unseen wording" : "Scripted, wording the rules were built on");
   return (
-    <Panel title="scorecard: 10 failed deliveries, scored on the final state of the delivery system">
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {saved.flatMap((s) =>
-          s.runs.map((r) => <Figure key={s.file + r.brain} label={`${r.brain.split("/").pop()} · ${label(s)}`} value={pct(r.outcome_ok, 0)} hint={`escalations right ${pct(r.escalation_ok, 0)}`} signal={!r.simulated} />),
-        )}
+    <Panel title="Scorecard: 10 failed deliveries, scored on the final state of the delivery system">
+      <div className="mb-6 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+        {saved.flatMap((s) => s.runs.map((r) => <Figure key={s.file + r.brain} label={`${name(r.brain)} · ${label(s)}`} value={pct(r.outcome_ok, 0)} hint={`Escalations right ${pct(r.escalation_ok, 0)}`} />))}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[760px] border-collapse">
           <thead>
-            <tr className="text-left text-xs text-muted">
-              {["agent", "customers", "outcome right", "rescued", "escalation right", "no forbidden writes", "think p50 / p95", "failed", "cost"].map((h) => (
-                <th key={h} className="pb-2 pr-3 font-normal">
+            <tr className="text-left">
+              {["Agent", "Customers", "Outcome right", "Rescued", "Escalation right", "No forbidden writes", "Think p50 / p95", "Failed", "Cost"].map((h) => (
+                <th key={h} className="border-b border-rule py-3 pr-4 font-normal whitespace-nowrap text-muted">
                   {h}
                 </th>
               ))}
@@ -499,23 +498,23 @@ function Scorecard() {
           <tbody>
             {saved.flatMap((s) =>
               s.runs.map((r) => (
-                <tr key={s.file + r.brain} className="border-t border-rule align-top">
-                  <td className="py-2 pr-3">{r.brain}</td>
-                  <td className="py-2 pr-3">{label(s)}</td>
-                  <td className="readout py-2 pr-3">{pct(r.outcome_ok, 0)}</td>
-                  <td className="readout py-2 pr-3">{pct(r.rescued, 0)}</td>
-                  <td className="readout py-2 pr-3">{pct(r.escalation_ok, 0)}</td>
-                  <td className="readout py-2 pr-3">{pct(r.tools_ok, 0)}</td>
-                  <td className="readout py-2 pr-3">{r.simulated ? "n/a (no model)" : `${Math.round(r.think_ms.p50 ?? 0)} / ${Math.round(r.think_ms.p95 ?? 0)} ms`}</td>
-                  <td className="readout py-2 pr-3 text-xs">{r.failed.map((f) => f.split("_")[0]).join(" ") || "-"}</td>
-                  <td className="readout py-2 pr-3">${s.cost_usd.toFixed(4)}</td>
+                <tr key={s.file + r.brain} className="border-b border-rule align-top last:border-b-0">
+                  <td className="py-3 pr-4">{r.brain.includes("/") ? r.brain : name(r.brain)}</td>
+                  <td className="py-3 pr-4">{label(s)}</td>
+                  <td className="py-3 pr-4">{pct(r.outcome_ok, 0)}</td>
+                  <td className="py-3 pr-4">{pct(r.rescued, 0)}</td>
+                  <td className="py-3 pr-4">{pct(r.escalation_ok, 0)}</td>
+                  <td className="py-3 pr-4">{pct(r.tools_ok, 0)}</td>
+                  <td className="py-3 pr-4 whitespace-nowrap">{r.simulated ? "n/a (no model)" : `${Math.round(r.think_ms.p50 ?? 0)} / ${Math.round(r.think_ms.p95 ?? 0)} ms`}</td>
+                  <td className="py-3 pr-4 text-muted">{r.failed.map((f) => f.split("_")[0]).join(" ") || "-"}</td>
+                  <td className="py-3 pr-4">${s.cost_usd.toFixed(4)}</td>
                 </tr>
               )),
             )}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 max-w-[80ch] text-xs text-muted">
+      <p className="mt-4 max-w-[80ch] text-[13px] text-muted">
         The keyword baseline uses no AI. Its 100% on the wording its rules were written for is a pipeline check, not evidence; the unseen-wording row is the honest number. LLM rows appear after the paid run.
       </p>
     </Panel>

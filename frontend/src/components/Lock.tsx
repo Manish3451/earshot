@@ -9,6 +9,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../lib/api";
+import { ThemeToggle } from "./ThemeToggle";
+import { Wave } from "./Wave";
 
 type Config = { mode: "open" | "code" | "supabase"; url?: string; key?: string };
 type Account = { email: string | null; signOut: (() => void) | null };
@@ -39,7 +41,10 @@ function GoogleDoor({ url, anonKey, children }: { url: string; anonKey: string; 
     const p = new URLSearchParams(location.search + "&" + location.hash.slice(1));
     const why = p.get("error_description");
     if (why) history.replaceState(null, "", location.pathname);
-    return why ? (/signup/i.test(why) ? "New sign-ups are closed right now. Try again later." : why) : null;
+    if (!why) return null;
+    return /signup/i.test(why)
+      ? { title: "This account isn't invited", text: "New sign-ups are closed right now, so only invited Google accounts can log in. Try another account, or ask us for an invite." }
+      : { title: "That didn't work", text: why };
   });
 
   useEffect(() => {
@@ -59,20 +64,35 @@ function GoogleDoor({ url, anonKey, children }: { url: string; anonKey: string; 
 
   const google = () => void supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
   return (
-    <Door text="A voice agent that speaks Hindi and English. Sign in with Google to try it: free, a few calls a day.">
-      {refused && <p className="text-sm text-error">{refused}</p>}
-      <button type="button" onClick={google} className="inline-flex min-h-[52px] items-center justify-center gap-3 rounded-[14px] bg-accent text-accent-ink">
+    <Door title="Log in" text="A phone agent that speaks Hindi and English. Continue with Google to try it: free, a few live calls a day.">
+      <button type="button" onClick={google} className="btn btn--secondary mt-9 min-h-12 w-full bg-paper-2">
         <GoogleMark />
         Continue with Google
       </button>
+      {refused && (
+        <div role="alert" className="mt-7 rounded-[var(--radius-card)] border border-rule bg-paper-2 px-5 py-4">
+          <strong className="block font-medium">{refused.title}</strong>
+          <p className="mt-1.5 text-muted">{refused.text}</p>
+        </div>
+      )}
+      <p className="mt-7 text-muted">
+        New here?{" "}
+        <a className="link" href="https://cal.com/manish-mandal-ofbw27" target="_blank" rel="noopener">
+          Book a demo
+        </a>{" "}
+        and hear it on your own calls.
+      </p>
     </Door>
   );
 }
 
 function GoogleMark() {
   return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48">
-      <path fill="#fff" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-22 0-1.3-.2-2.7-.5-4z" />
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8Z" />
+      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
+      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.8 3.6-4.9 6.7-4.9Z" />
     </svg>
   );
 }
@@ -97,13 +117,17 @@ function CodeDoor({ children }: { children: ReactNode }) {
     check(true);
   };
   return (
-    <Door text="A private demo. Enter the passcode you were given." onSubmit={submit}>
+    <Door title="Enter the passcode" text="A private demo. Use the passcode you were given." onSubmit={submit}>
       <label htmlFor="passcode" className="sr-only">
         Passcode
       </label>
-      <input id="passcode" type="password" autoComplete="current-password" autoFocus className="field-lg" placeholder="Passcode" value={code} onChange={(e) => setCode(e.target.value)} />
-      {gate === "wrong" && <p className="-mt-2 text-sm text-error">That passcode is not right.</p>}
-      <button type="submit" disabled={!code.trim()} className="min-h-[52px] rounded-[14px] bg-accent text-accent-ink disabled:opacity-50">
+      <input id="passcode" type="password" autoComplete="current-password" autoFocus className="field-lg mt-9" placeholder="Passcode" value={code} onChange={(e) => setCode(e.target.value)} />
+      {gate === "wrong" && (
+        <p role="alert" className="mt-3 text-error">
+          That passcode is not right.
+        </p>
+      )}
+      <button type="submit" disabled={!code.trim()} className="btn btn--primary mt-4 min-h-12 w-full">
         Enter
       </button>
     </Door>
@@ -111,17 +135,24 @@ function CodeDoor({ children }: { children: ReactNode }) {
 }
 
 // ---- the card both doors share ------------------------------------------------------------------------------------
-function Door({ text, onSubmit, children }: { text: string; onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
+function Door({ title, text, onSubmit, children }: { title: string; text: string; onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="flex w-full max-w-[400px] flex-col gap-5 rounded-[24px] bg-paper p-10 text-center shadow-[0_0_0_1px_var(--color-rule)]">
-        <div aria-hidden="true" className="blob mx-auto !h-[72px] !w-[72px] !animate-none" />
-        <div className="flex flex-col items-center gap-1.5">
-          <h1 className="text-[2rem] leading-tight">earshot</h1>
-          <p className="text-sm text-ink-2">{text}</p>
-        </div>
-        {children}
-      </form>
-    </main>
+    <div className="min-h-screen">
+      <div className="flex justify-end px-5 pt-4 md:px-10">
+        <ThemeToggle />
+      </div>
+      <main className="grid place-items-start justify-center px-6 pt-10 pb-24 md:min-h-[calc(100vh-52px)] md:place-items-center md:pt-0">
+        <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="flex w-full max-w-[400px] flex-col">
+          <span className="mb-14 flex items-center gap-2.5 font-medium tracking-[-0.022em]">
+            <span aria-hidden="true" className="h-[9px] w-[9px] rounded-full bg-select" />
+            Earshot
+          </span>
+          <Wave kind="mini" />
+          <h1 className="mt-7 text-[36px] leading-[1.15]">{title}</h1>
+          <p className="mt-3 text-muted">{text}</p>
+          {children}
+        </form>
+      </main>
+    </div>
   );
 }

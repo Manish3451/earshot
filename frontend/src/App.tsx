@@ -15,8 +15,7 @@ export default function App() {
   return (
     <Lock>
       <Shell
-        title="Earshot Rescue"
-        tagline="Phone calls handled by voice: deliveries, payments, appointments"
+        title="Earshot"
         tabs={TABS}
         tab={tab}
         account={<AccountBadge />}

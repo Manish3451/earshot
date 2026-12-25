@@ -14,12 +14,13 @@ export function AccountBadge() {
   if (!email || !signOut) return null;
   const left = me?.daily_limit != null ? Math.max(0, me.daily_limit - me.calls_today) : null;
   return (
-    <div className="flex items-center gap-3 text-[13px] text-muted">
-      <span className="max-w-[220px] truncate" title={email}>
+    <div className="flex items-center gap-4 text-[13px] text-muted">
+      <span className="hidden max-w-[260px] truncate md:inline" title={email}>
         {email}
-        {left !== null && <span className="text-ink-2"> · {left} calls left today</span>}
+        {left !== null && <span> · {left} calls left today</span>}
       </span>
-      <button type="button" onClick={signOut} className="rounded-full px-3 py-1.5 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-rule-2)] hover:bg-paper-3">
+      {left !== null && <span className="md:hidden">{left} calls left</span>}
+      <button type="button" onClick={signOut} className="cursor-pointer text-muted hover:text-ink">
         Sign out
       </button>
     </div>

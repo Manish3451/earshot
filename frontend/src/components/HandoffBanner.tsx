@@ -3,19 +3,20 @@
 import { type Confirmation, confirmationLabel, type HandoffJob } from "../lib/handoff";
 
 export function HandoffBanner({ job, error, confirmations }: { job: HandoffJob | null; error?: string | null; confirmations?: Confirmation[] }) {
-  if (error) return <p className="rounded-[12px] bg-paper-2 px-4 py-3 text-sm text-error">{error}</p>;
+  if (error) return <p className="border-l border-error py-1 pl-4 text-error">{error}</p>;
   if (!job) return null;
   const list = confirmations ?? job.confirmations;
   const who = [job.contact.name, job.contact.company].filter(Boolean).join(", ");
   return (
-    <section aria-label="Continuity follow-up" className="flex flex-col gap-2 rounded-[14px] bg-accent-soft px-4 py-3 text-sm text-[#2f4a3b]">
+    <section aria-label="Continuity follow-up" className="flex flex-col gap-3 border-l border-select py-1 pl-4">
       <p className="leading-snug">
-        <span className="font-medium">Continuity follow-up</span> · {job.load_id} · {who} · <span className="text-ink-2">{job.ask}</span>
+        <span className="font-medium">Continuity follow-up</span> <span className="text-muted">· {job.load_id} · {who}</span>
+        <span className="block text-muted">{job.ask}</span>
       </p>
       {list.length > 0 && (
-        <ul aria-label="Confirmations" className="flex flex-wrap gap-2">
+        <ul aria-label="Confirmations" className="flex flex-col gap-1">
           {list.map((c, i) => (
-            <li key={i} title={`"${c.quote}"`} className="rounded-full bg-paper px-3 py-1 text-xs text-ink shadow-[inset_0_0_0_1px_var(--color-rule-2)]">
+            <li key={i} title={`"${c.quote}"`}>
               {confirmationLabel(c)} <span className="text-muted">· “{c.quote}”</span>
             </li>
           ))}
