@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live call · Earshot mock-up C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="c app">
+<div class="sample"><div class="wrap"><span>Mock-up. Names, numbers and calls on this page are sample data.</span></div></div>
+<header class="bar"><div class="wrap">
+  <a class="wordmark" href="home.html"><span class="mark" aria-hidden="true"></span>Earshot</a>
+  <nav class="tabs" aria-label="App"><a href="home.html">Home</a><a href="live.html" aria-current="page">Live call</a><a href="calls.html">Past calls</a></nav>
+  <span class="grow"></span>
+  <div class="ws"><span>Brightside Dental</span><b>Priya N.</b></div>
+</div></header>
+<main class="wrap main">
+
+<div class="ph"><div><div class="crumbs"><a href="home.html">Home</a><span>/</span><span>Live call</span></div><h1>+1 555 014 2290</h1><p>Front desk agent, voice Ava, US English</p></div>
+  <div class="btn-row"><button class="btn btn--secondary" type="button">Take over</button><button class="btn btn--secondary" type="button">End call</button></div></div>
+<div class="grid2">
+  <div class="panel">
+    <div class="livehead"><h2>Live words</h2><span class="live" role="status"><span class="dot"></span><span>Live 00:42</span></span></div>
+    
+    <ol class="bubbles "><li class="agent agent"><span class="who">Agent</span><span class="said">Hi, you've reached Brightside Dental. I'm the automated assistant. How can I help?</span><span class="t">00:00</span></li><li class="caller "><span class="who">Caller</span><span class="said">Hi, I need to move my cleaning. I can't do Friday.</span><span class="t">00:06</span></li><li class="agent agent"><span class="who">Agent</span><span class="said">Of course. Can I have your name and date of birth?</span><span class="t">00:10 · Reply 0.52 s</span></li><li class="caller "><span class="who">Caller</span><span class="said">Dana Whitfield, March 3rd 1988.</span><span class="t">00:15</span></li><li class="agent agent"><span class="who">Agent</span><span class="said">Thanks, Dana. Thursday has 10:30 or 2:15.</span><span class="t">00:24 · Reply 0.61 s</span></li><li class="cutnote">The caller cut in at 00:31. The agent stopped and kept only what was heard.</li><li class="caller "><span class="who">Caller</span><span class="said">10:30 works.</span><span class="t">00:31</span></li><li class="agent agent now"><span class="who">Agent</span><span class="said"><span data-stream>Booked. Thursday at 10:30 with Dr. Okafor. Anything else?</span></span><span class="t">00:36 · Reply 0.58 s</span></li></ol>
+  </div>
+  <div class="stack">
+    <div class="panel"><div class="panel__head"><h2>Current step</h2><span>Front desk</span></div>
+      <ol class="steps-list"><li class="done">Greet and say it's an AI</li><li class="done">Check the patient</li><li class="done">Offer free slots</li><li class="now">Book and confirm</li><li>Close the call</li></ol></div>
+    <div class="panel"><div class="panel__head"><h2>Actions taken</h2><span>3, all ok</span></div>
+      <ul class="toolrows"><li><span>Checked the patient record</span><span>96 ms</span></li><li><span>Found free slots</span><span>180 ms</span></li><li><span>Booked Thursday 10:30</span><span>240 ms</span></li></ul></div>
+    <div class="panel"><div class="panel__head"><h2>This call</h2></div>
+      <dl class="kv"><dt>Silence wait</dt><dd>400 ms</dd><dt>Median reply</dt><dd>0.58 s</dd><dt>Cut-ins</dt><dd>1</dd><dt>Cost so far</dt><dd>$0.0006</dd></dl></div>
+  </div>
+</div>
+
+</main>
+<script src="../mock.js"></script>
+</body>
+</html>

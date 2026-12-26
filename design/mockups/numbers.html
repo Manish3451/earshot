@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numbers and channels | Earshot mock-up</title>
+<meta name="description" content="Earshot mock-up: Numbers and channels. Sample data only.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500&family=Geist+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<div class="sample"><div class="container"><span>Mock-up. People, businesses, phone numbers and calls on this page are sample data.</span></div></div>
+<header class="bar"><div class="container">
+  <a class="wordmark" href="app-home.html"><svg class="glyph" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="8" width="2.6" height="6" rx="1.3"/><rect x="5.6" y="4" width="2.6" height="14" rx="1.3"/><rect class="a" x="10.2" y="1" width="2.6" height="20" rx="1.3"/><rect x="14.8" y="5" width="2.6" height="12" rx="1.3"/><rect x="19.4" y="9" width="2.6" height="4" rx="1.3"/></svg>earshot</a>
+  <nav class="tabs" aria-label="App"><a href="app-home.html">home</a><a href="live.html">live<span class="count" aria-label="1 live">1</span></a><a href="calls.html">calls</a><a href="agents.html">agents</a><a href="numbers.html" aria-current="page">numbers</a><a href="settings.html">settings</a></nav>
+  <span class="grow"></span>
+  <div class="ws"><span>Brightside Dental</span><span class="avatar" aria-label="Signed in as Priya N.">PN</span></div>
+</div></header>
+<main id="main"><div class="container">
+
+<div class="page-title"><div><h1>numbers and channels</h1><p>Where calls come in and go out. Each one runs one agent.</p></div><button class="btn btn--primary" type="button">add a number</button></div>
+<div class="well panel"><div class="table-wrap"><table class="t">
+  <thead><tr><th scope="col">number or channel</th><th scope="col">type</th><th scope="col">agent</th><th scope="col">hours</th><th scope="col">fallback</th><th scope="col">status</th><th scope="col" class="r"><span class="visually-hidden">actions</span></th></tr></thead>
+  <tbody>
+    <tr><td class="strong">+1 555 014 2290</td><td>inbound phone, Twilio</td><td>Front desk</td><td>24 hours</td><td class="readout">+1 555 010 0000</td><td><span class="chip chip--live">answering</span></td><td class="r"><button class="btn btn--ghost" type="button">edit</button></td></tr>
+    <tr><td class="strong">+1 555 014 2291</td><td>outbound phone, Twilio</td><td>Clinic reminder</td><td>09:00 to 18:00</td><td class="readout">none</td><td><span class="chip chip--live">calling</span></td><td class="r"><button class="btn btn--ghost" type="button">edit</button></td></tr>
+    <tr><td class="strong">website call button</td><td>browser, WebSocket</td><td>Front desk</td><td>24 hours</td><td class="readout">take a message</td><td><span class="chip">paused</span></td><td class="r"><button class="btn btn--ghost" type="button">edit</button></td></tr>
+    <tr><td class="strong">+1 555 014 2292</td><td>inbound phone, Twilio</td><td><span class="muted">none</span></td><td>none</td><td class="readout">none</td><td><span class="chip chip--warn">needs an agent</span></td><td class="r"><button class="btn btn--ghost" type="button">connect</button></td></tr>
+  </tbody></table></div></div>
+<div class="grid g-half" style="margin-top:var(--space-md)">
+  <div class="well panel"><h2 style="margin-bottom:var(--space-sm)">forward your existing number</h2><p class="muted" style="max-width:60ch">Keep the number your patients know. Forward it to +1 555 014 2290 when the line is busy or after hours, and the agent answers.</p></div>
+  <div class="well panel"><h2 style="margin-bottom:var(--space-sm)">call recording notice</h2><p class="muted" style="max-width:60ch">Every greeting on these numbers says the call is automated and may be recorded. Change it per agent.</p></div>
+</div>
+
+</div></main>
+<script src="mock.js"></script>
+</body>
+</html>

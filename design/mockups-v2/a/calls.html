@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Past calls · Earshot mock-up A</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="a app">
+<div class="sample"><div class="wrap"><span>Mock-up. Names, numbers and calls on this page are sample data.</span></div></div>
+<header class="bar"><div class="wrap">
+  <a class="wordmark" href="home.html"><span class="mark" aria-hidden="true"></span>Earshot</a>
+  <nav class="tabs" aria-label="App"><a href="home.html">Home</a><a href="live.html">Live call</a><a href="calls.html" aria-current="page">Past calls</a></nav>
+  <span class="grow"></span>
+  <div class="ws"><span>Brightside Dental</span><b>Priya N.</b></div>
+</div></header>
+<main class="wrap main">
+
+<div class="ph"><div><h1>Past calls</h1><p>Every call, with its recording, words and timing.</p></div><button class="btn btn--secondary" type="button">Export CSV</button></div>
+<form class="filters" role="search" onsubmit="return false">
+  <input class="input search" type="search" aria-label="Search calls" placeholder="Search by number or words said">
+  <select class="input" aria-label="Agent"><option>All agents</option><option>Front desk</option><option>Clinic reminder</option></select>
+  <select class="input" aria-label="Outcome"><option>Any outcome</option><option>Booked</option><option>Handed over</option><option>Cancelled</option></select>
+  <select class="input" aria-label="Date"><option>Today</option><option>Last 7 days</option><option>This month</option></select>
+</form>
+<div class="panel">
+  <div class="table-wrap"><table><thead><tr><th>Time</th><th>Caller</th><th>Agent</th><th>Length</th><th>Outcome</th><th class="r">First reply</th></tr></thead><tbody><tr><td>09:12</td><td><a href="call-detail.html">+1 555 014 2290</a></td><td>Front desk</td><td>2:41</td><td>Booked</td><td class="r">0.6 s</td></tr><tr><td>09:31</td><td><a href="call-detail.html">+1 555 018 7731</a></td><td>Front desk</td><td>1:05</td><td>Moved</td><td class="r">0.5 s</td></tr><tr><td>09:48</td><td><a href="call-detail.html">+1 555 011 4402</a></td><td>Front desk</td><td>3:12</td><td class="out-handed">Handed over</td><td class="r">0.7 s</td></tr><tr><td>10:05</td><td><a href="call-detail.html">+1 555 016 0093</a></td><td>Clinic reminder</td><td>0:48</td><td>Confirmed</td><td class="r">0.4 s</td></tr><tr><td>10:22</td><td><a href="call-detail.html">+1 555 019 3318</a></td><td>Front desk</td><td>0:19</td><td class="out-handed">Hung up</td><td class="r">0.6 s</td></tr><tr><td>10:40</td><td><a href="call-detail.html">+1 555 013 8820</a></td><td>Clinic reminder</td><td>1:33</td><td class="out-handed">Cancelled</td><td class="r">0.5 s</td></tr><tr><td>11:02</td><td><a href="call-detail.html">+1 555 012 6674</a></td><td>Front desk</td><td>2:02</td><td class="out-handed">Handed over</td><td class="r">0.7 s</td></tr><tr><td>11:17</td><td><a href="call-detail.html">+1 555 017 5501</a></td><td>Front desk</td><td>1:47</td><td>Booked</td><td class="r">0.6 s</td></tr></tbody></table></div>
+  <div class="pager"><span>1 to 8 of 38 today</span><div class="btn-row"><button class="btn btn--secondary" type="button" disabled>Previous</button><button class="btn btn--secondary" type="button">Next</button></div></div>
+</div>
+
+</main>
+<script src="../mock.js"></script>
+</body>
+</html>
