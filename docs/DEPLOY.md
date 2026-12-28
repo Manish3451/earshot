@@ -174,3 +174,29 @@ All three Supabase values set: the login replaces the passcode. Any one missing:
    ("Send invitation" also works, but Supabase's free email allows only a few emails an hour.)
 2. Google Cloud → Google Auth Platform → Audience → **Test users**: add the same Gmail (while the app is in "Testing").
 3. They open the app and click "Continue with Google".
+
+## Waitlist (the site's sign-up form)
+
+The site (`site/`) is the Cloudflare Worker "earshot". It serves the pages as static files, and `waitlist/worker.js` takes
+`POST /api/waitlist` from the forms on `/` and `/india` and saves each sign-up in the D1 database `earshot-waitlist`.
+
+```
+browser ─form─► POST /api/waitlist ─► waitlist/worker.js ─► D1 "earshot-waitlist", table waitlist (one row per email)
+```
+
+One-time setup (free tier), before the first push that includes the Worker:
+
+```bash
+npx wrangler@4 login
+npx wrangler@4 d1 create earshot-waitlist                       # paste the database_id into wrangler.jsonc
+npx wrangler@4 d1 migrations apply earshot-waitlist --remote    # creates the table
+```
+
+Read the sign-ups (newest first):
+
+```bash
+npx wrangler@4 d1 execute earshot-waitlist --remote --command "select created_at, name, email, company, use_case, volume, market, utm_source, utm_campaign from waitlist order by id desc"
+```
+
+Test locally: `npx wrangler@4 d1 migrations apply earshot-waitlist --local`, then `npx wrangler@4 dev`, open http://localhost:8787.
+Ad links: add `?utm_source=facebook&utm_campaign=us-test&utm_content=video-1` so each sign-up says which ad it came from.

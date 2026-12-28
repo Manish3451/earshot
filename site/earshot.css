@@ -1,4 +1,4 @@
-/* Earshot site styles (2026-12 redesign), shared by index.html, india.html and privacy.html.
+/* Earshot site styles (2026-12 redesign), shared by index.html, india.html, privacy.html and thanks.html.
  * One design, two themes. Same tokens as the app (frontend/src/index.css):
  *   light = warm white, near-black text, one deep green accent
  *   dark  = near-black, warm off-white text, muted gold only on the primary button, live dot and waveform
@@ -163,6 +163,33 @@ section.s h2 { font-size: 36px; line-height: 1.15; }
 .faq details[open] summary::after { content: "\2212"; }
 .faq details p { color: var(--muted); padding: 0 0 20px; max-width: 56ch; }
 
+/* waitlist: copy on the left, the form in a card on the right (site/waitlist.js) */
+[hidden] { display: none !important; }
+.join { display: grid; grid-template-columns: 1fr 1.2fr; gap: 64px; align-items: start; }
+.join .intro p { color: var(--muted); margin-top: 16px; max-width: 44ch; }
+.join__box { border: 1px solid var(--rule); border-radius: var(--r-card); padding: 32px; background: var(--surface); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.field--full { grid-column: 1 / -1; }
+.field label { font-weight: 500; }
+.field label span { color: var(--muted); font-weight: 400; }
+.field input, .field select { height: 44px; width: 100%; padding: 0 12px; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--rule-2); border-radius: var(--r-btn); transition: border-color .12s; }
+.field input:hover, .field select:hover { border-color: var(--muted); }
+.field select { appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.waitlist .btn { width: 100%; margin-top: 28px; }
+.waitlist .btn:disabled { opacity: .6; cursor: progress; }
+.form-fine { color: var(--muted); font-size: 13px; margin-top: 14px; }
+.form-error { margin-top: 10px; }
+.form-error:empty { display: none; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.joined { display: flex; flex-direction: column; gap: 12px; outline: none; }
+.joined h3 { font-size: 16px; }
+.joined p { color: var(--muted); }
+.joined b { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+
 /* close + footer */
 .close .wrap { display: flex; justify-content: space-between; align-items: end; gap: 40px; flex-wrap: wrap; }
 .close p { color: var(--muted); margin-top: 16px; }
@@ -192,7 +219,9 @@ section.s h2 { font-size: 36px; line-height: 1.15; }
   .nav .end { gap: 8px; }
   .nav .btn { height: 40px; padding: 0 16px; }
   .hero { padding: 48px 0 80px; }
-  .hero .wrap, .s-head, .steps-grid, .cases, .speed, .faq, .plans { grid-template-columns: 1fr; }
+  .hero .wrap, .s-head, .steps-grid, .cases, .speed, .faq, .plans, .join, .fields { grid-template-columns: 1fr; }
+  .join { gap: 40px; }
+  .join__box { padding: 22px; }
   .hero .wrap { gap: 56px; }
   .hero h1 { font-size: 44px; }
   section.s { padding: 80px 0; }

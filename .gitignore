@@ -21,3 +21,6 @@ video/public/material/raw/
 
 # Continuity follow-up jobs (contact details): local only
 backend/data/handoff_jobs.*
+
+# wrangler dev: the local copy of the waitlist database
+.wrangler/

@@ -1,11 +1,25 @@
-// Cloudflare Worker "earshot": serves the landing + pricing page (the site/ folder) as static files.
-// No code runs here: Cloudflare copies site/ to its CDN on every push to main.
+// Cloudflare Worker "earshot": serves the site (the site/ folder) and takes waitlist sign-ups (waitlist/worker.js).
+// Static files are served by Cloudflare directly; the Worker code only runs for POST /api/waitlist.
 // /privacy serves site/privacy.html (Cloudflare drops the .html for us).
+//
+// One-time setup before the first deploy (docs/DEPLOY.md, "Waitlist"):
+//   npx wrangler d1 create earshot-waitlist                     → paste the database_id it prints below
+//   npx wrangler d1 migrations apply earshot-waitlist --remote  → creates the waitlist table
 {
   "name": "earshot",
   "compatibility_date": "2026-12-01",
+  "main": "waitlist/worker.js",
   "assets": {
     "directory": "./site",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "earshot-waitlist",
+      "database_id": "952b847e-0f19-4db9-9bbe-a75ea42a2572",
+      "migrations_dir": "waitlist/migrations"
+    }
+  ]
 }
