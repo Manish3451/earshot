@@ -1,6 +1,7 @@
 """The gate in front of the app when it is public (the RunPod proxy link): an access code, and an activity clock.
 
     request ─► Gate ─┬─ /api/health, /api/activity, the UI files ─► always open (nothing secret, nothing costly)
+                     ├─ POST /api/speech/prewake ─► open: wakes the GPU early, with a cooldown and a daily cap
                      ├─ POST /api/handoff/jobs ─► open here: it checks its own X-Handoff-Secret (app/handoff/routes.py)
                      └─ other /api/*, /ws/* ─► code right? ─► the app      wrong ─► 401 / closed socket
                      (and every request moves the activity clock that idle_stop.sh reads)
@@ -21,7 +22,8 @@ from urllib.parse import parse_qs
 
 from anyio import to_thread
 
-OPEN = ("/api/health", "/api/activity", "/api/auth/config")  # auth/config: how to log in (public values only)
+# auth/config: how to log in (public values only). speech/prewake: wakes the GPU, capped in rescue_routes.py
+OPEN = ("/api/health", "/api/activity", "/api/auth/config", "/api/speech/prewake")
 OWN_SECRET = "/api/handoff/jobs"  # POST from Continuity, server to server: it checks X-Handoff-Secret itself
 
 

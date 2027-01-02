@@ -13,6 +13,7 @@ Server -> client   {"type": "call", "brain", "simulated", "shipment"}
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -311,6 +312,61 @@ async def speech_status(request: Request, wake: bool = False) -> dict[str, Any]:
         return {**await request.app.state.speech.health(WAKE_S if wake else 5.0), "sleeps": sleeps}
     except (httpx.HTTPError, ValueError):
         return {"ok": False, "sleeps": sleeps, "error": "the GPU is asleep" if sleeps else SPEECH_DOWN}
+
+
+# ---- pre-wake (public): start the GPU the moment anyone opens Earshot, before they log in ----------------
+#   page load ─► POST /api/speech/prewake (open in app/core/gate.py, answers at once)
+#             ─► background health request ─► the sleeping Modal GPU starts (~80-100 s) while they log in
+# Anyone can call it, and each wake-up keeps the L40S up ~10 min (≈ $0.33), so two guards cap the spend:
+#   cooldown: one wake request per PREWAKE_COOLDOWN_S · daily cap: PREWAKE_PER_DAY per UTC day
+# Earshot runs one app copy (max_containers=1), so the cap is exact: strangers can spend at most ≈ $9 a day.
+PREWAKE_COOLDOWN_S = 300.0
+PREWAKE_PER_DAY = 24
+PREWAKE_WAIT_S = 120.0  # long enough for a cold start; nobody waits on it
+
+
+class Prewake:
+    def __init__(self) -> None:
+        self.last = 0.0  # time.monotonic() of the last wake request
+        self.day = ""
+        self.count = 0
+
+    def allow(self, now: float, today: str) -> str | None:
+        """None = go ahead; otherwise why not."""
+        if today != self.day:
+            self.day, self.count = today, 0
+        if self.last and now - self.last < PREWAKE_COOLDOWN_S:
+            return "cooldown"
+        if self.count >= PREWAKE_PER_DAY:
+            return "daily_cap"
+        self.last, self.count = now, self.count + 1
+        return None
+
+
+PREWAKE = Prewake()
+_tasks: set[asyncio.Task[None]] = set()  # keep a reference, or the task can be collected mid-flight
+
+
+async def _wake_gpu(speech: Any) -> None:
+    t0 = time.perf_counter()
+    try:
+        await speech.health(PREWAKE_WAIT_S)
+        log.info("prewake: speech GPU ready after %.1f s", time.perf_counter() - t0)
+    except (httpx.HTTPError, ValueError) as exc:  # best effort: the call page wakes it again
+        log.warning("prewake: GPU not ready (%s)", type(exc).__name__)
+
+
+@router.post("/api/speech/prewake", status_code=202)
+async def prewake(request: Request) -> dict[str, Any]:
+    if ".modal.run" not in get_settings().speech_url:
+        return {"started": False, "reason": "not_needed"}  # local speech: nothing sleeps
+    why = PREWAKE.allow(time.monotonic(), time.strftime("%Y-%m-%d", time.gmtime()))
+    if why:
+        return {"started": False, "reason": why}
+    task = asyncio.create_task(_wake_gpu(request.app.state.speech))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return {"started": True, "reason": None}
 
 
 @router.post("/api/rescue/stt")
